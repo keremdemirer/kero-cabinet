@@ -1,0 +1,23 @@
+name: Feature request
+description: Suggest an improvement to the cabinet design or material planning workflow.
+title: "[Feature]: "
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What are you trying to build or plan?
+      description: Describe the task and the limitation in the current workflow.
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed behavior
+      description: Give a concrete example, including dimensions or layout when relevant.
+    validations:
+      required: true
+  - type: textarea
+    id: references
+    attributes:
+      label: References or alternatives
+      description: For hardware requests, link the exact manufacturer's technical documentation.

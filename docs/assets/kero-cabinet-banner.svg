@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="400" viewBox="0 0 1200 400" role="img" aria-labelledby="title desc">
+<title id="title">Kero Cabinet - Parametric cabinet design for SketchUp</title>
+<desc id="desc">Original illustration of a cabinet with drawers and a sheet layout. This is a schematic, not a screenshot.</desc>
+<rect width="1200" height="400" rx="20" fill="#142b24"/>
+<path d="M700 40v320m80-320v320m80-320v320m80-320v320m80-320v320m80-320v320M650 80h500M650 160h500M650 240h500M650 320h500" fill="none" stroke="#254338"/>
+<g font-family="Arial, sans-serif">
+<text x="60" y="76" fill="#b7d1ad" font-size="14" letter-spacing="3">DESIGN / PLAN / BUILD</text>
+<text x="56" y="158" fill="#f7f5ed" font-size="62" font-weight="700">Kero Cabinet</text>
+<text x="60" y="205" fill="#d5dfd7" font-size="23">Parametric cabinet design for SketchUp</text>
+<text x="60" y="261" fill="#b7cbbd" font-size="19">Cabinets. Cut lists. Sheet layouts. Material costs.</text>
+<rect x="60" y="307" width="344" height="40" rx="20" fill="#2c493a"/>
+<text x="82" y="333" fill="#e6eddf" font-size="15">Built for the woodworking workflow</text>
+</g>
+<g stroke="#172e25" stroke-width="3" stroke-linejoin="round">
+<path d="M704 116l77-37 282 24-71 41z" fill="#e5d0a5"/>
+<path d="M992 144l71-41v175l-71 46z" fill="#92764e"/>
+<path d="M704 116l288 28v180l-288-28z" fill="#c6a573"/>
+<path d="M717 133l131 13v140l-131-13z" fill="#d8bc8a"/>
+<path d="M856 147l122 12v41l-122-12zM856 194l122 12v41l-122-12zM856 241l122 12v48l-122-12z" fill="#e0c798"/>
+<path d="M716 280l264 26v14l-264-26z" fill="#675e45"/>
+<path d="M833 200v26m69-27 28 3m-28 44 28 3m-28 44 28 3" stroke="#675234" stroke-width="4"/>
+</g>
+<g transform="translate(989 257) rotate(7)">
+<rect width="145" height="112" rx="5" fill="#f3f1e7" stroke="#a6bea5" stroke-width="2"/>
+<path d="M11 11h68v90H11zM85 11h49v39H85zM85 56h49v45H85z" fill="#c0d1ae" stroke="#47664d" stroke-width="1.5"/>
+</g>
+<text x="715" y="370" fill="#b7cbbd" font-family="Arial, sans-serif" font-size="12" letter-spacing="2">PARAMETRIC MODEL / SHEET PLAN</text>
+</svg>
