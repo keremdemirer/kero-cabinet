@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.23.2
+
+- Set wood drawer box-to-guide clearance to 2 mm per side by default instead of the former indirect 5 mm gap.
+- Add an independent 1-5 mm box-clearance setting and calculate bottom overhang automatically. With 6 mm guides and 1 mm bottom edge clearance, overhang is 7 mm and bottom bearing remains 5 mm.
+- Recalculate older saved wood overhangs on regeneration, preserving bottom/channel fit while widening the box interior. Metal-slide drawers are unchanged.
+
+
 ## 0.23.1
 
 - Replace horizontal wood ledges with 6 mm vertical guide segments forming channels for the projecting drawer bottom.

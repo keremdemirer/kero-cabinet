@@ -56,7 +56,9 @@ construction, not a manufacturer hardware profile. Fixed vertical sheet pieces
 height follows bottom thickness plus 1-2 mm (default 2 mm). Face-frame setbacks
 receive separate backing pieces. The visible front is the
 only structural front wall. Drawer bottom stock must be at least 6 mm; width,
-clearances and support dimensions are configurable. No load rating, mounting
+clearances and support dimensions are configurable. Box-to-guide clearance is
+2 mm per side by default, independent of bottom bearing; bottom overhang is
+calculated from guide thickness and the selected clearances. No load rating, mounting
 fasteners, travel stops or anti-tip retainers are generated. See the
 [wood runner user guide](docs/USER_GUIDE.md#wood-runners-and-single-front-drawers)
 for geometry and fit assumptions.

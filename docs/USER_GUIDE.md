@@ -4,7 +4,7 @@
 
 **A parametric cabinet builder for SketchUp.** Enter dimensions and a bay layout to create an editable cabinet component.
 
-Version: **v0.23.1 (early development)**. The original project reports use in SketchUp 2025. Automated tests use a mock SketchUp API; they are not runtime integration tests.
+Version: **v0.23.2 (early development)**. The original project reports use in SketchUp 2025. Automated tests use a mock SketchUp API; they are not runtime integration tests.
 
 ## Features
 
@@ -26,14 +26,14 @@ For external output, the project targets **CutList v4.1.12** for the current wor
 
 1. Download the RBZ from the `kero-cabinet-rbz` artifact of a successful GitHub Actions run, or build it locally.
 2. In SketchUp, open **Extensions > Extension Manager > Install Extension**.
-3. Select `Kero_Cabinet_v0.23.1.rbz` and restart SketchUp.
+3. Select `Kero_Cabinet_v0.23.2.rbz` and restart SketchUp.
 4. Choose **Extensions > Kero Cabinet > Create new cabinet...**.
 
 To edit a cabinet, select its component and choose **Kero Cabinet | Edit parameters** from the context menu, or **Edit selected cabinet...** from the extension menu.
 
 ## Updates from GitHub
 
-Install v0.23.1 once using the RBZ. Future releases can be installed from
+Install v0.23.2 once using the RBZ. Future releases can be installed from
 **Extensions > Kero Cabinet > Check for updates...**, without downloading or
 installing another RBZ manually. The plugin reloads automatically after an update. Apply or cancel any open cabinet
 editor changes before starting: editors close during reload. The model is not
@@ -286,10 +286,16 @@ Sides butt against its back face; the bottom also meets that face. Set front and
 box thicknesses to the same value if using the same sheet stock for both.
 
 The bottom sits underneath the side/back walls and projects past both side walls.
-Default **Bottom overhang per side** is 10 mm. **Bottom side clearance** is 1 mm
-per side through the narrower of the case and face-frame openings. Outer side-wall
-width is therefore opening width minus twice (overhang + clearance). Bottom width
-is opening width minus twice clearance. **Drawer bottom thickness** must be at
+**Box-to-guide clearance per side** defaults to 2 mm (adjustable 1-5 mm).
+**Bottom side clearance** is independently 1 mm per side through the narrower of
+the case and face-frame openings. Outer box width equals opening width minus
+twice (guide thickness + box clearance). Bottom width equals opening width minus
+twice bottom side clearance. **Calculated bottom overhang** is read-only:
+guide thickness + box clearance - bottom side clearance. At defaults this is
+6 + 2 - 1 = 7 mm, leaving the same 5 mm bearing in the 6 mm guide. The box is
+6 mm wider than v0.23.1 at its default settings; bottom width stays unchanged.
+Older saved overhang values are recalculated on regeneration using the new
+box-clearance default of 2 mm unless another explicit box clearance is saved. **Drawer bottom thickness** must be at
 least 6 mm in this system; it remains independent of runner stock and defaults to
 the existing 12 mm. Load capacity is not calculated.
 
@@ -305,8 +311,8 @@ The bottom rests on the lower piece; all extra height is above the bottom.
 `wood_runner_width` key from v0.23.0 but now means vertical height, not horizontal
 projection. Pieces must meet this minimum below the first channel, between
 channels and above the last. Insufficient spacing is rejected. Drawer walls
-must clear the inner guide faces by at least 1 mm, so bottom overhang plus side
-clearance must exceed guide thickness by at least 1 mm. Guide thickness minus
+clear the inner guide faces by the independently selected box clearance, at least
+1 mm. Guide thickness minus
 side clearance must leave at least 2 mm of bottom bearing (default 5 mm).
 
 With a face frame, guides align to the narrower clear opening. Separate full-depth

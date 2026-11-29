@@ -35,12 +35,14 @@ class WoodRunnerTest < Minitest::Test
         assert_equal 4,parts.count { |p| p.name.start_with?("Bay 1 drawer #{j} ") }
         assert_in_delta opening+1,base.bounds_mm[0][0],0.001
         assert_in_delta c['width']-opening-1,base.bounds_mm[1][0],0.001
-        assert_in_delta 10,left.bounds_mm[0][0]-base.bounds_mm[0][0],0.001
-        assert_in_delta 10,base.bounds_mm[1][0]-right.bounds_mm[1][0],0.001
+        assert_in_delta 7,left.bounds_mm[0][0]-base.bounds_mm[0][0],0.001
+        assert_in_delta 7,base.bounds_mm[1][0]-right.bounds_mm[1][0],0.001
         [left,right,base].each { |p| assert_in_delta front.bounds_mm[1][1],p.bounds_mm[0][1],0.001 }
         [left,right,back].each { |p| assert_in_delta base.bounds_mm[1][2],p.bounds_mm[0][2],0.001 }
         assert_in_delta opening,rails[0].bounds_mm[0][0],0.001
         assert_in_delta c['width']-opening,rails[1].bounds_mm[1][0],0.001
+        assert_in_delta 2,left.bounds_mm[0][0]-rails[0].bounds_mm[1][0],0.001
+        assert_in_delta 2,rails[1].bounds_mm[0][0]-right.bounds_mm[1][0],0.001
         rails.each do |rail|
           assert_in_delta 6,rail.bounds_mm[1][0]-rail.bounds_mm[0][0],0.001
           assert_in_delta base.bounds_mm[0][2],rail.bounds_mm[1][2],0.001
@@ -101,6 +103,24 @@ class WoodRunnerTest < Minitest::Test
     assert_equal 'wood_runner',JSON.parse(KeroCabinet.cabinet_config_raw(cabinet))['drawer_slide']
     assert cabinet.definition.entities.instances.select { |p| p.name.match?(/fixed wood guide \d/) }.all? { |p| p.material.name=='9 mm Sheet' }
   end
+  def test_legacy_overhang_is_recomputed_without_reducing_bearing
+    [6,9,12].product([0.5,1,2],[1,2,4]).each do |thickness,edge_gap,box_gap|
+      c,_cabinet,parts=build('wood_runner_thickness'=>thickness,'wood_side_gap'=>edge_gap,
+        'wood_box_clearance'=>box_gap,'wood_bottom_overhang'=>10)
+      left=find(parts,'Bay 1 drawer 1 left side');right=find(parts,'Bay 1 drawer 1 right side')
+      guide_left=find(parts,'Bay 1 fixed wood guide 1 left');guide_right=find(parts,'Bay 1 fixed wood guide 1 right')
+      base=find(parts,'Bay 1 drawer 1 bottom')
+      assert_in_delta box_gap,left.bounds_mm[0][0]-guide_left.bounds_mm[1][0],0.001
+      assert_in_delta box_gap,guide_right.bounds_mm[0][0]-right.bounds_mm[1][0],0.001
+      assert_in_delta thickness-edge_gap,guide_left.bounds_mm[1][0]-base.bounds_mm[0][0],0.001
+      assert_in_delta thickness+box_gap-edge_gap,c['wood_bottom_overhang'],0.001
+    end
+    legacy=KeroCabinet.clone_defaults.merge('drawer_slide'=>'wood_runner','wood_bottom_overhang'=>10)
+    legacy.delete('wood_box_clearance')
+    updated=KeroCabinet.validate_config(legacy)
+    assert_equal 2,updated['wood_box_clearance']
+    assert_equal 7,updated['wood_bottom_overhang']
+  end
   def test_custom_settings_and_invalid_stock_or_support_fit
     c,_cabinet,parts=build('wood_runner_thickness'=>9,'wood_runner_width'=>24,'wood_bottom_overhang'=>12,'wood_side_gap'=>2,'wood_channel_clearance'=>1)
     base=find(parts,'Bay 1 drawer 1 bottom')
@@ -116,7 +136,8 @@ class WoodRunnerTest < Minitest::Test
     assert_raises(ArgumentError) { build('wood_runner_thickness'=>18,'wood_runner_width'=>10) }
     assert_raises(ArgumentError) { build('wood_channel_clearance'=>0) }
     assert_raises(ArgumentError) { build('wood_channel_clearance'=>3) }
-    assert_raises(ArgumentError) { build('wood_bottom_overhang'=>3) }
+    assert_raises(ArgumentError) { build('wood_box_clearance'=>0.5) }
+    assert_raises(ArgumentError) { build('wood_box_clearance'=>6) }
     # A dense narrow layout cannot accommodate the selected guide height.
     assert_raises(ArgumentError) { build('width'=>600,'bays'=>Array.new(6) { drawer(1) },'wood_runner_width'=>60) }
     assert_raises(ArgumentError) { build('height'=>120,'base_type'=>'none','frame'=>false,'drawer_bottom'=>24,'bays'=>[drawer(3)]) }

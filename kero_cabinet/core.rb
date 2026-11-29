@@ -1,5 +1,5 @@
 # frozen_string_literal: true
-# Kero Cabinet v0.23.1, SketchUp 2020+; all design inputs use millimetres.
+# Kero Cabinet v0.23.2, SketchUp 2020+; all design inputs use millimetres.
 require 'sketchup.rb'
 require 'json'
 require_relative 'updater'
@@ -9,7 +9,7 @@ module KeroCabinet
 
   %i[DICT VERSION DEFAULT DRAWER_SLIDES].each { |name| remove_const(name) if const_defined?(name, false) }
   DICT = 'kero_cabinet'.freeze
-  VERSION = '0.23.1'.freeze
+  VERSION = '0.23.2'.freeze
 
   DEFAULT = {
     'name' => 'Parametric Cabinet',
@@ -31,7 +31,8 @@ module KeroCabinet
     'wood_runner_thickness' => 6,
     'wood_runner_width' => 20,
     'wood_channel_clearance' => 2,
-    'wood_bottom_overhang' => 10,
+    'wood_bottom_overhang' => 7,
+    'wood_box_clearance' => 2,
     'wood_side_gap' => 1,
     'undermount_length' => 0,
     'drawer_rear_gap' => 10,
@@ -269,7 +270,7 @@ module KeroCabinet
     {
       'width' => [300, 5000], 'height' => [100, 3500], 'depth' => [250, 5000],
       'wood_runner_thickness' => [3, 18], 'wood_runner_width' => [10, 60], 'wood_channel_clearance' => [1, 2],
-      'wood_bottom_overhang' => [3, 30], 'wood_side_gap' => [0.5, 3],
+      'wood_bottom_overhang' => [0.25, 30], 'wood_box_clearance' => [1, 5], 'wood_side_gap' => [0.5, 3],
       'rail_width' => [40, 200], 'drawer_thickness' => [6, 30],
       'worktop_thickness' => [6,100], 'worktop_front_overhang' => [0,300],
       'worktop_rear_overhang' => [0,300], 'worktop_left_overhang' => [0,300], 'worktop_right_overhang' => [0,300],
@@ -293,9 +294,9 @@ module KeroCabinet
       if c['wood_runner_thickness'] - c['wood_side_gap'] < 2
         raise ArgumentError, 'Vertical guide thickness must provide at least 2 mm of bottom bearing after side clearance.'
       end
-      if c['wood_bottom_overhang'] + c['wood_side_gap'] < c['wood_runner_thickness'] + 1
-        raise ArgumentError, 'Increase bottom overhang: drawer walls need at least 1 mm clearance from the vertical guides.'
-      end
+      # Derive the projecting lip independently of bottom edge clearance and
+      # bearing. Legacy overhang values must not retain the old 5 mm box gap.
+      c['wood_bottom_overhang'] = c['wood_runner_thickness'] + c['wood_box_clearance'] - c['wood_side_gap']
     end
     if c['drawer_slide'] == 'undermount_563h'
       if c['drawer_thickness'] < 12 || c['drawer_thickness'] > 16
@@ -986,7 +987,7 @@ module KeroCabinet
           wood = c['drawer_slide'] == 'wood_runner'
           dt = c['drawer_thickness']
           bottom_t = c['drawer_bottom']
-          side_clearance = wood ? c['wood_bottom_overhang'] + c['wood_side_gap'] : undermount ? 21.0 - dt : profile[:side]
+          side_clearance = wood ? c['wood_runner_thickness'] + c['wood_box_clearance'] : undermount ? 21.0 - dt : profile[:side]
           dbx = runner_left + side_clearance
           dbw = runner_width - 2*side_clearance
           # The applied front fastens directly to the box front. Runner clearance
@@ -1716,7 +1717,7 @@ module KeroCabinet
       </style>
       </head>
       <body>
-      <header class="editor-header"><div><h1>Kero Cabinet</h1><p>Design your cabinet. Fine-tune only what you need.</p></div><span class="version-tag">v0.23.1 &middot; mm</span></header>
+      <header class="editor-header"><div><h1>Kero Cabinet</h1><p>Design your cabinet. Fine-tune only what you need.</p></div><span class="version-tag">v0.23.2 &middot; mm</span></header>
       <p id="linked-notice" class="linked-notice" hidden></p>
       <nav class="editor-tabs" role="tablist" aria-label="Cabinet settings">
         <button id="tab-size" type="button" role="tab" data-tab="size" aria-controls="panel-size" aria-selected="true" onclick="showTab('size')">Size &amp; fronts</button>
@@ -1805,10 +1806,11 @@ module KeroCabinet
           <details id="wood-runner-fields" class="advanced" hidden><summary>Wood runner settings</summary><div class="grid two">
             <div><label for="wood_runner_thickness">Vertical guide thickness (mm)</label><input id="wood_runner_thickness" type="number" min="3" max="18" step="0.5"></div>
             <div><label for="wood_runner_width">Minimum guide segment height (mm)</label><input id="wood_runner_width" type="number" min="10" max="60" step="1"></div>
-            <div><label for="wood_bottom_overhang">Bottom overhang per side (mm)</label><input id="wood_bottom_overhang" type="number" min="3" max="30" step="0.5"></div>
+            <div><label for="wood_box_clearance">Box-to-guide clearance per side (mm)</label><input id="wood_box_clearance" type="number" min="1" max="5" step="0.5"></div>
+            <div><label for="wood_bottom_overhang">Calculated bottom overhang (mm)</label><input id="wood_bottom_overhang" type="number" min="0.25" max="30" step="0.5" readonly disabled></div>
             <div><label for="wood_side_gap">Bottom side clearance (mm)</label><input id="wood_side_gap" type="number" min="0.5" max="3" step="0.5"></div>
             <div><label for="wood_channel_clearance">Extra channel height (mm)</label><input id="wood_channel_clearance" type="number" min="1" max="2" step="0.5"></div>
-          </div><p class="hint">Vertical sheet pieces on both walls leave a channel for each projecting bottom. Channel height = bottom thickness + extra height (12 + 2 = 14 mm by default). Frame setbacks receive separate backing stock. Fit a sample to actual sheet thickness; mounting and removable stops are separate.</p></details>
+          </div><p class="hint">Vertical sheet pieces on both walls leave a channel for each projecting bottom. Channel height = bottom thickness + extra height (12 + 2 = 14 mm by default). Box walls default to 2 mm clearance per guide face; bottom overhang is calculated automatically. Frame setbacks receive separate backing stock. Fit a sample to actual sheet thickness; mounting and removable stops are separate.</p></details>
           <p id="hardware_hint" class="hint"></p>
           <div class="grid two">
             <div><label for="drawer_thickness">Drawer box thickness (mm)</label><input id="drawer_thickness" type="number" min="6" max="30"></div>
@@ -1862,7 +1864,7 @@ module KeroCabinet
         function updateAccess(){const enabled=document.getElementById('double_sided').checked;document.getElementById('double-options').hidden=!enabled;document.getElementById('front_depth_share').disabled=!enabled;document.getElementById('layout_face').disabled=!enabled;document.getElementById('back_construction').disabled=enabled;document.getElementById('back').disabled=enabled;if(!enabled){document.getElementById('layout_face').value='front';switchLayoutFace('front');}updateConstruction();}
         function organizerKey(i,s,j){return (activeFace==='rear'?'rear:':'')+`${i}:${s}:${j}`;}
 
-        const ids = ['name','width','height','depth','panel','back','front','toe','gap','style','frame_width','frame_depth','timber_height','timber_thickness','top_construction','bottom_construction','back_construction','rail_width','drawer_thickness','drawer_bottom','drawer_slide','wood_runner_thickness','wood_runner_width','wood_channel_clearance','wood_bottom_overhang','wood_side_gap','undermount_length','drawer_rear_gap','drawer_height_mode','drawer_height_limit','worktop_thickness','worktop_material','worktop_front_overhang','worktop_rear_overhang','worktop_left_overhang','worktop_right_overhang','base_type','caster_height','caster_diameter','caster_inset'];
+        const ids = ['name','width','height','depth','panel','back','front','toe','gap','style','frame_width','frame_depth','timber_height','timber_thickness','top_construction','bottom_construction','back_construction','rail_width','drawer_thickness','drawer_bottom','drawer_slide','wood_runner_thickness','wood_runner_width','wood_channel_clearance','wood_box_clearance','wood_bottom_overhang','wood_side_gap','undermount_length','drawer_rear_gap','drawer_height_mode','drawer_height_limit','worktop_thickness','worktop_material','worktop_front_overhang','worktop_rear_overhang','worktop_left_overhang','worktop_right_overhang','base_type','caster_height','caster_diameter','caster_inset'];
         for (const id of ids) document.getElementById(id).value = initial[id];
         document.getElementById('frame').checked = !!initial.frame;
         document.getElementById('toe_frame').checked = !!initial.toe_frame;
@@ -1878,12 +1880,19 @@ module KeroCabinet
           document.getElementById('rail_width').disabled=!rails;
           document.getElementById('back').disabled=document.getElementById('double_sided').checked||document.getElementById('back_construction').value==='rails';
         }
+        function updateWoodFit(){
+          if(document.getElementById('drawer_slide').value!=='wood_runner')return;
+          const read=id=>Number(document.getElementById(id).value);
+          document.getElementById('wood_bottom_overhang').value=read('wood_runner_thickness')+read('wood_box_clearance')-read('wood_side_gap');
+        }
         function updateDrawerHardware(){
           document.getElementById('drawer_height_limit').disabled=document.getElementById('drawer_height_mode').value!=='limit';
           const under=document.getElementById('drawer_slide').value==='undermount_563h';
           const wood=document.getElementById('drawer_slide').value==='wood_runner';
           document.getElementById('wood-runner-fields').hidden=!wood;
-          for(const id of ['wood_runner_thickness','wood_runner_width','wood_channel_clearance','wood_bottom_overhang','wood_side_gap']) document.getElementById(id).disabled=!wood;
+          for(const id of ['wood_runner_thickness','wood_runner_width','wood_channel_clearance','wood_box_clearance','wood_side_gap']) document.getElementById(id).disabled=!wood;
+          document.getElementById('wood_bottom_overhang').disabled=true;
+          updateWoodFit();
           document.getElementById('undermount_length').disabled=!under;
           document.getElementById('drawer_rear_gap').disabled=under;
           document.getElementById('hardware_hint').textContent=wood?'No metal slides. The visible front is the structural front wall; no duplicate front rail is created. The widened bottom slides in slots between vertical sheet guides. A 12 mm bottom gets a 14 mm channel at the default 2 mm extra height. Bottom stock must be at least 6 mm. This is a removable partial-extension drawer; stops, anti-tip retainers and fasteners are not generated.':under?'TANDEM reference: 12-16 mm sides; inside width = opening minus 42 mm; 13 mm recessed bottom; 14 mm below and 6 mm above the box. Front/back members are raised to leave the underside open. Hook holes, exact rear notches, locking devices and hardware models are not generated; prepare them using the manufacturer template.':'Side-mount height and side-space references. Kero Cabinet reserves 4 mm above and below the box. Check actual length, width limits, mounting and holes against the hardware datasheet.';
@@ -2052,6 +2061,7 @@ module KeroCabinet
               showError(`${label||'Number'}: enter a value from ${input.min} to ${input.max}. Current value: ${input.value||'empty'}.`);revealInput(input);return;
             }
           }
+          updateWoodFit();
           const c={}; for(const id of ids) c[id]=['name','style','top_construction','bottom_construction','back_construction','drawer_slide','drawer_height_mode','worktop_material','base_type'].includes(id)?document.getElementById(id).value:n(document.getElementById(id).value);
           c.caster_front_brakes=document.getElementById('caster_front_brakes').checked;
           c.worktop=document.getElementById('worktop').checked;
@@ -2069,7 +2079,7 @@ module KeroCabinet
           if(!window.sketchup || !window.sketchup.submit) return showError('This panel must be used inside SketchUp.');
           window.sketchup.submit(JSON.stringify(c));
         }
-        document.addEventListener('change',()=>{organizerFits={};organizerRevision++;renderBays();});
+        document.addEventListener('change',()=>{updateWoodFit();organizerFits={};organizerRevision++;renderBays();});
         updateAccess();updateFrame();updateConstruction();updateDrawerHardware();updateWorktop();updateToeKick();renderBays();updateSummary();
       </script>
       </body>
