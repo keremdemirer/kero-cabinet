@@ -84,6 +84,46 @@ class StackTest < Minitest::Test
     dividers.each { |divider| contents.each { |part| refute overlap?(part, divider) } }
   end
 
+  def test_adjacent_drawer_sections_have_no_dividers_or_frame_rails
+    %w[wood_runner side_35 side_48 undermount_563h].product([true,false],%w[inset overlay],[2,3]).each do |slide,frame,style,count|
+      c,parts=build(Array.new(count) { item('drawer').merge('shelves'=>0) },
+        'drawer_slide'=>slide,'frame'=>frame,'style'=>style,'height'=>1200,'depth'=>800)
+      refute parts.any? { |p| p.name.include?('horizontal divider') || p.name.include?('horizontal face frame rail') }
+      count.times do |index|
+        next if index.zero?
+        below=parts.find { |p| p.name=="Bay 1 section #{index} drawer front 1" }.bounds_mm
+        above=parts.find { |p| p.name=="Bay 1 section #{index+1} drawer front 1" }.bounds_mm
+        assert_in_delta c['gap'],above[0][2]-below[1][2],0.001
+        previous=parts.select { |p| p.name.start_with?("Bay 1 section #{index} drawer 1 ") }
+        current=parts.select { |p| p.name.start_with?("Bay 1 section #{index+1} drawer 1 ") }
+        previous.each { |a| current.each { |b| refute overlap?(a,b),"#{a.name}/#{b.name}" } }
+      end
+      if slide=='wood_runner'
+        assert_equal (count+1)*2,parts.count { |p| p.name.match?(/fixed wood guide \d/) }
+        assert parts.select { |p| p.name.include?('fixed wood guide') }.all? { |p| p.name.start_with?('Bay 1 section 1 ') }
+        # Each actual channel is still bottom stock plus 2 mm, including the section boundary.
+        count.times do |j|
+          low=parts.find { |p| p.name=="Bay 1 section 1 fixed wood guide #{j+1} left" }.bounds_mm
+          high=parts.find { |p| p.name=="Bay 1 section 1 fixed wood guide #{j+2} left" }.bounds_mm
+          assert_in_delta c['drawer_bottom']+c['wood_channel_clearance'],high[0][2]-low[1][2],0.001
+        end
+      end
+      frames=parts.select { |p| p.name.include?('face frame') }
+      parts.select { |p| p.name.match?(/drawer \d+ /) }.each { |p| frames.each { |f| refute overlap?(p,f),"#{p.name}/#{f.name}" } }
+      assert_equal count,KeroCabinet.generate_parts(nil,c,nil,preview:true).length
+    end
+  end
+
+  def test_divider_remains_only_at_drawer_to_door_or_open_boundaries
+    %w[door open].product([true,false]).each do |kind,frame|
+      _c,parts=build([item('drawer'),item('drawer'),item(kind)],'frame'=>frame,'height'=>1400,'drawer_slide'=>'wood_runner')
+      dividers=parts.select { |p| p.name.include?('horizontal divider') }
+      assert_equal ['Bay 1 horizontal divider 2'],dividers.map(&:name)
+      assert_equal frame ? 1 : 0,parts.count { |p| p.name.include?('horizontal face frame rail') }
+      parts.select { |p| p.name.start_with?('Bay 1 section') }.each { |part| refute overlap?(part,dividers.first) }
+    end
+  end
+
   def test_invalid_sections_and_actionable_numeric_error
     assert_raises(ArgumentError) { build([item('drawer')]) }
     assert_raises(ArgumentError) { build([item('drawer'), item('stack')]) }

@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.23.3
+
+- Omit horizontal divider panels and matching face-frame rails between adjacent drawer-only layout sections, for all sliding systems.
+- Reclaim divider/frame allowances while retaining the configured visible front gap and independent section ratios and contents.
+- Continue vertical wood guides across consecutive drawer sections without duplicate backing or artificial guide seams.
+- Preserve dividers at door/open-shelf boundaries and reflect removed parts in cut lists. Existing cabinets adopt this geometry when regenerated or explicitly migrated.
+
+
 ## 0.23.2
 
 - Set wood drawer box-to-guide clearance to 2 mm per side by default instead of the former indirect 5 mm gap.

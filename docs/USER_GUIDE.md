@@ -4,7 +4,7 @@
 
 **A parametric cabinet builder for SketchUp.** Enter dimensions and a bay layout to create an editable cabinet component.
 
-Version: **v0.23.2 (early development)**. The original project reports use in SketchUp 2025. Automated tests use a mock SketchUp API; they are not runtime integration tests.
+Version: **v0.23.3 (early development)**. The original project reports use in SketchUp 2025. Automated tests use a mock SketchUp API; they are not runtime integration tests.
 
 ## Features
 
@@ -26,14 +26,14 @@ For external output, the project targets **CutList v4.1.12** for the current wor
 
 1. Download the RBZ from the `kero-cabinet-rbz` artifact of a successful GitHub Actions run, or build it locally.
 2. In SketchUp, open **Extensions > Extension Manager > Install Extension**.
-3. Select `Kero_Cabinet_v0.23.2.rbz` and restart SketchUp.
+3. Select `Kero_Cabinet_v0.23.3.rbz` and restart SketchUp.
 4. Choose **Extensions > Kero Cabinet > Create new cabinet...**.
 
 To edit a cabinet, select its component and choose **Kero Cabinet | Edit parameters** from the context menu, or **Edit selected cabinet...** from the extension menu.
 
 ## Updates from GitHub
 
-Install v0.23.2 once using the RBZ. Future releases can be installed from
+Install v0.23.3 once using the RBZ. Future releases can be installed from
 **Extensions > Kero Cabinet > Check for updates...**, without downloading or
 installing another RBZ manually. The plugin reloads automatically after an update. Apply or cancel any open cabinet
 editor changes before starting: editors close during reload. The model is not
@@ -233,8 +233,13 @@ bottom to match the cabinet. Stored section order remains bottom to top. Each se
 to reorder them and **Add section above** to extend the layout.
 
 Height weights divide the available internal height. Horizontal divider panels
-use case material and thickness. Face-frame models also receive horizontal face
-rails. Front clearances, shelf setbacks, and drawer boxes respect each section's
+use case material and thickness at boundaries involving doors or open shelves.
+Adjacent drawer-only sections have no separating panel and no horizontal
+face-frame rail. Their fronts retain the configured front gap, and boxes use the
+reclaimed space with normal slide clearances. Wood guides continue across each
+uninterrupted drawer run, without duplicate guide/backing pieces at section
+boundaries. Section ratios, drawer counts and organizer settings remain separate.
+Frame rails remain at boundaries with doors/open shelves. Front clearances, shelf setbacks, and drawer boxes respect each section's
 bounds. Sections too short for their contents are rejected with an English error.
 Existing single-type bays remain unchanged until Mixed layout is selected.
 

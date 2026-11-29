@@ -1,5 +1,5 @@
 # frozen_string_literal: true
-# Kero Cabinet v0.23.2, SketchUp 2020+; all design inputs use millimetres.
+# Kero Cabinet v0.23.3, SketchUp 2020+; all design inputs use millimetres.
 require 'sketchup.rb'
 require 'json'
 require_relative 'updater'
@@ -9,7 +9,7 @@ module KeroCabinet
 
   %i[DICT VERSION DEFAULT DRAWER_SLIDES].each { |name| remove_const(name) if const_defined?(name, false) }
   DICT = 'kero_cabinet'.freeze
-  VERSION = '0.23.2'.freeze
+  VERSION = '0.23.3'.freeze
 
   DEFAULT = {
     'name' => 'Parametric Cabinet',
@@ -924,22 +924,26 @@ module KeroCabinet
         end
       end
       outer_front_bottom, outer_front_top = front_bottom, front_top
+      wood_guide_run = nil
       sections.each_with_index do |section, section_index|
         section_name = sections.length == 1 ? "Bay #{i+1}" : "Bay #{i+1} section #{section_index+1}"
         lower = section_bounds[section_index]
         upper = section_bounds[section_index+1]
-        cavity_bottom = lower + (section_index.zero? ? 0 : t/2)
-        cavity_top = upper - (section_index == sections.length-1 ? 0 : t/2)
+        # Adjacent drawer sections share open space, not a structural shelf.
+        lower_divider = section_index > 0 && !(section['kind']=='drawer' && sections[section_index-1]['kind']=='drawer')
+        upper_divider = section_index < sections.length-1 && !(section['kind']=='drawer' && sections[section_index+1]['kind']=='drawer')
+        cavity_bottom = lower + (lower_divider ? t/2 : 0)
+        cavity_top = upper - (upper_divider ? t/2 : 0)
         front_margin = c['style'] == 'inset' ? (face_frame ? fw/2 : t/2) + g : g/2
-        front_bottom = section_index.zero? ? outer_front_bottom : lower + front_margin
-        front_top = section_index == sections.length-1 ? outer_front_top : upper - front_margin
+        front_bottom = section_index.zero? ? outer_front_bottom : lower + (lower_divider ? front_margin : g/2)
+        front_top = section_index == sections.length-1 ? outer_front_top : upper - (upper_divider ? front_margin : g/2)
         front_height = front_top - front_bottom
         minimum_section = section['kind'] == 'drawer' ? drawer_minimum(c) + drawer_vertical_allowance(c) : [section['kind']=='door' ? 20 : 1,section['shelves']*t+section['shelves']+1].max
         if front_height < minimum_section || cavity_top - cavity_bottom < minimum_section
           label = sections.length == 1 ? section_name : "Bay #{i+1}, #{section_index == sections.length-1 ? 'top' : section_index.zero? ? 'bottom' : 'middle'} section"
           raise ArgumentError, "#{label}: available front #{front_height.round(1)} mm, internal opening #{(cavity_top-cavity_bottom).round(1)} mm. Need at least #{minimum_section.round(1)} mm for the selected contents/slide. Increase this section's height ratio or select a lower-profile slide."
         end
-        if section_index > 0
+        if lower_divider
           add.call("Bay #{i+1} horizontal divider #{section_index}", 'Case',
             cavity_left, fd, lower - t/2, cavity_width, depth_inside, t)
           if face_frame
@@ -975,8 +979,8 @@ module KeroCabinet
         wood_slots = []
         runner_left = face_frame ? [opening_left,cavity_left].max : cavity_left
         runner_width = face_frame ? [opening_right,cavity_right].min - runner_left : cavity_width
-        box_cavity_bottom = face_frame ? [cavity_bottom, section_index.zero? ? door_bottom : lower+fw/2].max : cavity_bottom
-        box_cavity_top = face_frame ? [cavity_top, section_index==sections.length-1 ? door_top : upper-fw/2].min : cavity_top
+        box_cavity_bottom = face_frame ? [cavity_bottom, section_index.zero? ? door_bottom : lower+(lower_divider ? fw/2 : 0)].max : cavity_bottom
+        box_cavity_top = face_frame ? [cavity_top, section_index==sections.length-1 ? door_top : upper-(upper_divider ? fw/2 : 0)].min : cavity_top
         count.times do |j|
           z_front = front_bottom + j*(cell+g)
           add.call("#{section_name} drawer front #{j+1}", 'Door / drawer front',
@@ -1053,10 +1057,17 @@ module KeroCabinet
           end
         end
         if c['drawer_slide'] == 'wood_runner'
-          guide_y = [fd,front_y+ft].max
-          guide_depth = rear_inside-c['drawer_rear_gap']-guide_y
-          generate_wood_guides(add,c,section_name,cavity_left,cavity_right,runner_left,runner_left+runner_width,
-                               box_cavity_bottom,box_cavity_top,wood_slots,guide_y,guide_depth)
+          # One continuous guide run avoids a seam or duplicate backing at a
+          # layout-only boundary between adjacent drawer sections.
+          wood_guide_run ||= {label:section_name,low:box_cavity_bottom,slots:[]}
+          wood_guide_run[:slots].concat(wood_slots)
+          if section_index==sections.length-1 || sections[section_index+1]['kind']!='drawer'
+            guide_y = [fd,front_y+ft].max
+            guide_depth = rear_inside-c['drawer_rear_gap']-guide_y
+            generate_wood_guides(add,c,wood_guide_run[:label],cavity_left,cavity_right,runner_left,runner_left+runner_width,
+                                 wood_guide_run[:low],box_cavity_top,wood_guide_run[:slots],guide_y,guide_depth)
+            wood_guide_run = nil
+          end
         end
       when 'open'
         section['shelves'].times do |j|
@@ -1717,7 +1728,7 @@ module KeroCabinet
       </style>
       </head>
       <body>
-      <header class="editor-header"><div><h1>Kero Cabinet</h1><p>Design your cabinet. Fine-tune only what you need.</p></div><span class="version-tag">v0.23.2 &middot; mm</span></header>
+      <header class="editor-header"><div><h1>Kero Cabinet</h1><p>Design your cabinet. Fine-tune only what you need.</p></div><span class="version-tag">v0.23.3 &middot; mm</span></header>
       <p id="linked-notice" class="linked-notice" hidden></p>
       <nav class="editor-tabs" role="tablist" aria-label="Cabinet settings">
         <button id="tab-size" type="button" role="tab" data-tab="size" aria-controls="panel-size" aria-selected="true" onclick="showTab('size')">Size &amp; fronts</button>
@@ -2004,7 +2015,7 @@ module KeroCabinet
             ${typePicker(section.kind,`changeSection(${i},${j},'kind','VALUE')`)}
             <div class="stack-grid"><div><div class="share-line"><label>Height ratio</label><span class="share-badge">${percent(section)}% of height</span></div><input type="number" aria-label="Section height ratio" required min="0.2" max="10" step="0.1" value="${escapeHtml(section.weight)}" onchange="changeSection(${i},${j},'weight',this.value);refreshLayout()"></div>
             ${counts(section,`changeSection(${i},${j},'KEY',this.value)`)}</div>${section.kind==='drawer'?organizerCards(section,i,j):''}</div>`).join('');
-          return `<div class="layout-tools"><span>Quick layout</span><button type="button" class="preset" onclick="layoutPreset(${i},'drawer')">Drawer + doors</button><button type="button" class="preset" onclick="layoutPreset(${i},'equal')">Equal split</button><button type="button" class="preset" onclick="layoutPreset(${i},'three')">3 sections</button></div><p class="section-intro">Shown top to bottom, like your cabinet. Height ratios share the available space; divider panels are automatic.</p><div class="section-layout">${preview}<div><button type="button" class="add-section" onclick="addSection(${i})" ${b.sections.length>=6?'disabled':''}>+ Add section above</button><div style="height:10px"></div>${cards}</div></div>`;
+          return `<div class="layout-tools"><span>Quick layout</span><button type="button" class="preset" onclick="layoutPreset(${i},'drawer')">Drawer + doors</button><button type="button" class="preset" onclick="layoutPreset(${i},'equal')">Equal split</button><button type="button" class="preset" onclick="layoutPreset(${i},'three')">3 sections</button></div><p class="section-intro">Shown top to bottom, like your cabinet. Height ratios share the available space. Adjacent drawer sections need no divider; door and shelf boundaries keep one.</p><div class="section-layout">${preview}<div><button type="button" class="add-section" onclick="addSection(${i})" ${b.sections.length>=6?'disabled':''}>+ Add section above</button><div style="height:10px"></div>${cards}</div></div>`;
         }
         function renderBays(){
           const total=bays.reduce((sum,bay)=>sum+(Number(bay.weight)||0),0)||1;

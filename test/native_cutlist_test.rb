@@ -95,6 +95,18 @@ class NativeCutlistTest < Minitest::Test
     expected=3.times.map { |axis| (base.bounds_mm[1][axis]-base.bounds_mm[0][axis]).round(3) }.sort
     assert_equal expected,row.values_at(:thickness,:width,:length)
   end
+  def test_adjacent_drawer_sections_do_not_add_a_cutlist_divider
+    section={'kind'=>'drawer','weight'=>1,'drawers'=>2,'doors'=>1,'shelves'=>0}
+    c=KeroCabinet.validate_config(KeroCabinet.clone_defaults.merge('drawer_slide'=>'wood_runner','height'=>1400,
+      'bays'=>[{'kind'=>'stack','weight'=>1,'sections'=>[section,section]}]))
+    generated=MockEntities.new
+    KeroCabinet.generate_parts(generated,c,@model)
+    rows=report([wrap(generated.instances)])
+    names=rows.flat_map { |row| row[:names] }
+    refute names.any? { |name| name.include?('horizontal divider') || name.include?('horizontal face frame rail') }
+    assert_equal 10,names.count { |name| name.match?(/fixed wood guide \d/) }
+    assert_equal generated.instances.length,rows.sum { |row| row[:quantity] }
+  end
   def test_html_escaping_and_csv_formulas_and_print_controls
     rows=report(@parts.instances)
     rows[0][:names]=['<img src=x>', '=HYPERLINK("x")']

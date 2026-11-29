@@ -44,6 +44,19 @@ class DoubleSidedTest < Minitest::Test
       assert_equal 3,preview.count { |row| row['key'].start_with?('rear:') }
     end
   end
+  def test_adjacent_drawer_sections_share_guides_on_both_faces
+    mixed={'kind'=>'stack','weight'=>1,'sections'=>[drawer(2),drawer(3)]}
+    c=config('drawer_slide'=>'wood_runner','height'=>1400,'bays'=>[mixed],'rear_bays'=>[mixed])
+    _model,cabinet,parts=generate(c)
+    refute parts.any? { |p| p.name.include?('horizontal divider') || p.name.include?('horizontal face frame rail') }
+    assert_equal 24,parts.count { |p| p.name.match?(/fixed wood guide \d/) }
+    original=parts.to_h { |p| [p.name,p.transformation.to_a] }
+    KeroCabinet.set_interior_visibility(cabinet,'all',true)
+    parts.select { |p| p.name.include?('fixed wood guide') }.each { |p| assert_equal original[p.name],p.transformation.to_a }
+    KeroCabinet.set_interior_visibility(cabinet,'all',false)
+    assert_equal original,parts.to_h { |p| [p.name,p.transformation.to_a] }
+    assert_equal 10,KeroCabinet.generate_parts(nil,c,nil,preview:true).length
+  end
   def test_rear_opens_outward_with_organizers_and_closes_without_drift
     c=config
     _model,cabinet,parts=generate(c)
