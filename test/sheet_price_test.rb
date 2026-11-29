@@ -2,7 +2,9 @@
 require_relative 'sheet_dialog_test'
 
 class SheetPriceTest < Minitest::Test
+  include SheetStoreTestIsolation
   def setup
+    isolate_sheet_store
     Sketchup.instance_variable_set(:@sheet_saved,nil)
     Sketchup.instance_variable_set(:@price_saved,nil)
     Sketchup.instance_variable_set(:@preference_values,{})
@@ -52,6 +54,7 @@ class SheetPriceTest < Minitest::Test
     old_key=KeroCabinet.sheet_price_catalog_key('18 mm Sheet',18,settings.merge('width'=>2100,'length'=>2800))
     usd_key=KeroCabinet.sheet_price_catalog_key('18 mm Sheet',18,settings.merge('currency'=>'USD'))
     catalog={old_key=>'2200.00'}
+    KeroCabinet.write_sheet_record('sheet_prices_v2',catalog)
     KeroCabinet.save_sheet_price_catalog(@rows,settings,catalog,{usd_key=>'45.50'})
     saved=KeroCabinet.read_sheet_price_catalog
     assert_equal '2200.00',saved[old_key]
@@ -102,20 +105,88 @@ class SheetPriceTest < Minitest::Test
         catalog=KeroCabinet.read_sheet_price_catalog
         key=KeroCabinet.sheet_price_catalog_key('18 mm Sheet',18,settings)
         assert_equal '1234.50',catalog[key]
-        assert storage['sheet_prices_v2'].start_with?('KCJSON1:')
-        refute_includes storage['sheet_prices_v2'],'"'
+        refute storage.key?('sheet_prices_v2')
+        assert File.file?(KeroCabinet.sheet_preferences_path)
       end
     end
   end
-  def test_failed_write_and_mismatched_readback_are_not_silent
+  def test_autosave_survives_cancel_and_a_fresh_ruby_process_without_native_preferences
+    require 'open3'
+    require 'rbconfig'
+    KeroCabinet.show_sheet_setup(@rows,:all)
+    prompt=UI::HtmlDialog.dialogs.last
+    count=UI::HtmlDialog.dialogs.length
+    settings=@settings.merge('prices'=>{@key=>'1234.50',@other=>'2000'})
     Sketchup.stub(:write_default,false) do
-      assert_raises(ArgumentError) { KeroCabinet.write_sheet_record('sheet_prices_v2',{}) }
-    end
-    Sketchup.stub(:write_default,true) do
-      Sketchup.stub(:read_default,'') do
-        assert_raises(ArgumentError) { KeroCabinet.write_sheet_record('sheet_prices_v2',{}) }
+      # Price saving must not depend on a successful packing/report operation.
+      KeroCabinet.stub(:sheet_layout,lambda { |*_args| raise 'Packing must not run during autosave' }) do
+        prompt.callbacks['save_prices'].call(nil,JSON.generate(settings.merge('request_id'=>1)))
       end
     end
+    assert_includes prompt.scripts.last,'sheetPricesSaved(1)'
+    assert_equal count,UI::HtmlDialog.dialogs.length
+    prompt.callbacks['cancel_setup'].call(nil)
+    Sketchup.instance_variable_set(:@preference_values,{})
+    code=<<~CODE
+      require File.expand_path('./test/geometry_test.rb')
+      path=ARGV.fetch(0)
+      KeroCabinet.define_singleton_method(:sheet_preferences_path) { path }
+      Sketchup.define_singleton_method(:read_default) { |_section,_key,fallback| fallback }
+      puts JSON.generate({'settings'=>KeroCabinet.read_sheet_record('sheet_settings_v2'),'catalog'=>KeroCabinet.read_sheet_price_catalog})
+    CODE
+    stdout,stderr,status=Open3.capture3(RbConfig.ruby,'-e',code,KeroCabinet.sheet_preferences_path,
+      chdir:File.expand_path('..',__dir__))
+    assert status.success?,stderr
+    saved=JSON.parse(stdout.lines.last)
+    assert_equal '1234.50',saved['settings']['prices'][@key]
+    assert_equal 1000.0,saved['settings']['width']
+    key=KeroCabinet.sheet_price_catalog_key('18 mm Sheet',18,@settings)
+    assert_equal '1234.50',saved['catalog'][key]
+    KeroCabinet.show_sheet_setup(@rows,:all)
+    assert_includes UI::HtmlDialog.dialogs.last.html,'1234.50'
+  end
+
+  def test_stale_catalog_does_not_resurrect_deleted_or_overwrite_newer_profiles
+    settings=KeroCabinet.validate_sheet_settings(@settings.merge('prices'=>{@key=>'10'}))
+    KeroCabinet.save_sheet_price_catalog(@rows,settings)
+    old=KeroCabinet.read_sheet_price_catalog
+    key=KeroCabinet.sheet_price_catalog_key('18 mm Sheet',18,settings)
+    KeroCabinet.save_sheet_price_catalog(@rows,settings.merge('prices'=>{@key=>nil}))
+    KeroCabinet.save_sheet_price_catalog(@rows,settings.merge('currency'=>'USD'),old)
+    refute KeroCabinet.read_sheet_price_catalog.key?(key)
+    usd=KeroCabinet.sheet_price_catalog_key('18 mm Sheet',18,settings.merge('currency'=>'USD'))
+    assert_equal '10.00',KeroCabinet.read_sheet_price_catalog[usd]
+  end
+
+  def test_corrupt_file_is_reported_and_never_replaced_with_an_empty_catalog
+    path=KeroCabinet.sheet_preferences_path
+    FileUtils.mkdir_p(File.dirname(path))
+    File.write(path,'broken JSON')
+    assert_raises(ArgumentError) { KeroCabinet.read_sheet_price_catalog }
+    assert_raises(ArgumentError) { KeroCabinet.write_sheet_record('sheet_prices_v2',{}) }
+    assert_equal 'broken JSON',File.read(path)
+  end
+
+  def test_autosave_reports_write_failure_instead_of_claiming_success
+    KeroCabinet.show_sheet_setup(@rows,:all)
+    prompt=UI::HtmlDialog.dialogs.last
+    File.stub(:rename,lambda { |*_args| raise Errno::EACCES,'Blocked test write' }) do
+      prompt.callbacks['save_prices'].call(nil,JSON.generate(@settings.merge('prices'=>{@key=>'10'},'request_id'=>2)))
+    end
+    assert_includes prompt.scripts.last,'sheetError('
+    refute_includes prompt.scripts.last,'sheetPricesSaved('
+    refute File.exist?(KeroCabinet.sheet_preferences_path)
+  end
+
+  def test_failed_file_replacement_preserves_previous_saved_prices
+    KeroCabinet.write_sheet_record('sheet_prices_v2',{'saved'=>'10.00'})
+    before=File.binread(KeroCabinet.sheet_preferences_path)
+    File.stub(:rename,lambda { |*_args| raise Errno::EACCES,'Blocked test write' }) do
+      error=assert_raises(ArgumentError) { KeroCabinet.write_sheet_record('sheet_prices_v2',{'new'=>'20.00'}) }
+      assert_includes error.message,'could not be saved'
+    end
+    assert_equal before,File.binread(KeroCabinet.sheet_preferences_path)
+    assert_equal({'saved'=>'10.00'},KeroCabinet.read_sheet_record('sheet_prices_v2'))
   end
 
 end

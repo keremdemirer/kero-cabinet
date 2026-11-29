@@ -34,8 +34,25 @@ module UI
   def self.opened_url;@opened_url;end
 end
 
+# Tests use real file I/O in isolated directories, never the user's preferences.
+module SheetStoreTestIsolation
+  def isolate_sheet_store
+    @sheet_directory=Dir.mktmpdir('kero-sheet-test-')
+    @sheet_original_path=KeroCabinet.method(:sheet_preferences_path)
+    path=File.join(@sheet_directory,'settings','sheet-preferences.json')
+    KeroCabinet.define_singleton_method(:sheet_preferences_path) { path }
+  end
+  def teardown
+    KeroCabinet.define_singleton_method(:sheet_preferences_path,@sheet_original_path) if @sheet_original_path
+    FileUtils.remove_entry(@sheet_directory) if @sheet_directory && File.exist?(@sheet_directory)
+    super
+  end
+end
+
 class SheetDialogTest < Minitest::Test
+  include SheetStoreTestIsolation
   def setup
+    isolate_sheet_store
     KeroCabinet.close_editors_for_reload
     Sketchup.instance_variable_set(:@sheet_saved,nil)
     Sketchup.instance_variable_set(:@price_saved,nil)

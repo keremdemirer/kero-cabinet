@@ -1,14 +1,14 @@
 const vm=require('vm'),assert=require('assert'),{execFileSync}=require('child_process');
 const output=execFileSync('ruby',['-e',"require File.expand_path('./test/geometry_test.rb'); s=KeroCabinet.sheet_defaults; g=KeroCabinet.sheet_price_groups([{material:'18 mm Sheet',thickness:18}]); c={KeroCabinet.sheet_price_catalog_key('18 mm Sheet',18,s)=>'1250.50'}; puts JSON.generate(KeroCabinet.sheet_setup_html(s,g,c))"],{encoding:'utf8'});
 const html=JSON.parse(output.trim().split('\n').pop());
-const fields={};let request;
+const fields={};let request,savedRequest;
 function field(){return {value:'',checked:false,textContent:'',listeners:{},addEventListener(event,handler){this.listeners[event]=handler;}};}
-for(const key of ['width','length','kerf','edge','rotate','currency','error','sheet-form'])fields[key]=field();
+for(const key of ['width','length','kerf','edge','rotate','currency','error','price-status','price-profile','sheet-form'])fields[key]=field();
 fields['sheet-prices']={set innerHTML(value){for(const key of Object.keys(fields))if(key.startsWith('sheet-price-'))delete fields[key];for(const match of value.matchAll(/id="(sheet-price-\d+)"[^>]*value="([^"]*)"/g)){fields[match[1]]=field();fields[match[1]].value=match[2];}}};
-const context=vm.createContext({document:{getElementById:key=>fields[key]||null},window:{sketchup:{generate_layout:raw=>{request=JSON.parse(raw);}}}});
+const context=vm.createContext({document:{getElementById:key=>fields[key]||null},window:{sketchup:{generate_layout:raw=>{request=JSON.parse(raw);},save_prices:raw=>{savedRequest=JSON.parse(raw);}}}});
 vm.runInContext(html.match(/<script>([\s\S]*?)<\/script>/)[1],context);
 assert.equal(fields.width.value,2100);assert.equal(fields.length.value,2800);assert(fields.rotate.checked);
-assert.equal(fields.currency.value,'TRY');assert.equal(fields['sheet-price-0'].value,'1250.50');
+assert.equal(fields.currency.value,'TRY');assert(fields['price-profile'].textContent.includes('2100 x 2800 mm / TRY'));assert.equal(fields['sheet-price-0'].value,'1250.50');
 fields.width.value='1220';fields.length.value='2440';fields.width.listeners.change();
 assert.equal(fields['sheet-price-0'].value,'','Price from a different stock size leaked');
 fields['sheet-price-0'].value='350,75';fields.currency.value='USD';fields.currency.listeners.change();
@@ -23,3 +23,11 @@ assert.equal(request.prices['["18 mm Sheet","18"]'],'350,75');
 assert.equal(Object.keys(request.price_edits).length,2);
 context.sheetError('Invalid price');assert.equal(fields.error.textContent,'Invalid price');
 console.log('Sheet price form restores rates by stock/currency, preserves pending edits and submits explicit prices.');
+
+fields['sheet-price-0'].value='450.00';fields['sheet-price-0'].listeners.change();
+assert.equal(savedRequest.prices['[\"18 mm Sheet\",\"18\"]'],'450.00');
+assert.equal(fields['price-status'].textContent,'Saving prices...');
+context.sheetPricesSaved(savedRequest.request_id);assert.equal(fields['price-status'].textContent,'Prices saved on this computer.');
+context.sheetPricesSaved(savedRequest.request_id-1);assert.equal(fields['price-status'].textContent,'Prices saved on this computer.');
+context.sheetError('Write failed');assert.equal(fields['price-status'].textContent,'');
+console.log('Price edits invoke autosave; success is shown only after save acknowledgement.');

@@ -3,7 +3,7 @@
 ![Kero Cabinet: parametric cabinet design, cut lists, sheet layouts and material costs](docs/assets/kero-cabinet-banner.svg)
 
 [![CI](https://github.com/keremdemirer/kero-cabinet/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/keremdemirer/kero-cabinet/actions/workflows/ci.yml)
-![Version](https://img.shields.io/badge/version-0.23.5-355e49)
+![Version](https://img.shields.io/badge/version-0.24.0-355e49)
 ![Platform](https://img.shields.io/badge/platform-SketchUp_Desktop-526879)
 
 **Build configurable cabinets in SketchUp, generate cut lists, plan sheet layouts and estimate sheet material costs.**
@@ -26,7 +26,7 @@ All design dimensions use millimetres. Overall height includes the selected base
 ## Install in SketchUp
 
 1. Open [GitHub Actions](https://github.com/keremdemirer/kero-cabinet/actions/workflows/ci.yml) and select a successful run for **main**. A GitHub sign-in is required to download workflow artifacts.
-2. Under **Artifacts**, download **kero-cabinet-rbz** and extract the ZIP to get `Kero_Cabinet_v0.23.5.rbz`. Artifact downloads may expire; if none is available, [build the RBZ from source](docs/DEVELOPMENT.md). GitHub's **Download ZIP** contains source, not an installable extension.
+2. Under **Artifacts**, download **kero-cabinet-rbz** and extract the ZIP to get `Kero_Cabinet_v0.24.0.rbz`. Artifact downloads may expire; if none is available, [build the RBZ from source](docs/DEVELOPMENT.md). GitHub's **Download ZIP** contains source, not an installable extension.
 3. In SketchUp Desktop, choose **Extensions > Extension Manager > Install Extension** and select the RBZ. Restart SketchUp after the first installation.
 4. Open **Extensions > Kero Cabinet > Create new cabinet...**.
 
@@ -48,7 +48,7 @@ Choose **Cut list from selection...** or **Cut list from all Kero objects...**. 
 - Part quantities and blank dimensions, grouped by material and size.
 - Numbered sheet placement diagrams and estimated whole-sheet counts.
 - Usage, net area and waste by thickness.
-- Sheet costs in TRY, EUR or USD, with prices remembered per material, thickness, stock size and currency after successful generation.
+- Sheet costs in TRY, EUR or USD, with prices saved per material, thickness, stock size and currency when a price edit finishes or **Save prices** is clicked. A local preferences file keeps them across restarts and plugin updates.
 
 Export the part table as CSV or open **Print...** for the report and sheet diagrams, including browser Save as PDF. Hardware is excluded. Timber remains in the part list and is excluded from sheet totals. Missing prices or unfitted parts mark the estimate **INCOMPLETE**.
 
@@ -82,7 +82,7 @@ for defaults, mounting assumptions and partial-extension limits.
 
 ## Compatibility and project status
 
-**Early development, currently v0.23.5.** The project is used with SketchUp Desktop 2025. Other SketchUp versions are not confirmed. It requires the desktop Ruby extension environment; SketchUp for Web cannot run this RBZ.
+**Early development, currently v0.24.0.** The project is used with SketchUp Desktop 2025. Other SketchUp versions are not confirmed. It requires the desktop Ruby extension environment; SketchUp for Web cannot run this RBZ.
 
 Automated checks cover geometry, editor behavior, updates and reports using mock SketchUp APIs. They are not a complete native SketchUp integration suite. Third-party **CutList v4.1.12** measurement/classification has separate mock-based checks; **OpenCutList** compatibility has not been validated.
 

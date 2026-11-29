@@ -1,5 +1,5 @@
 # frozen_string_literal: true
-# Kero Cabinet v0.23.5, SketchUp 2020+; all design inputs use millimetres.
+# Kero Cabinet v0.24.0, SketchUp 2020+; all design inputs use millimetres.
 require 'sketchup.rb'
 require 'json'
 require_relative 'updater'
@@ -9,7 +9,7 @@ module KeroCabinet
 
   %i[DICT VERSION DEFAULT DRAWER_SLIDES].each { |name| remove_const(name) if const_defined?(name, false) }
   DICT = 'kero_cabinet'.freeze
-  VERSION = '0.23.5'.freeze
+  VERSION = '0.24.0'.freeze
 
   DEFAULT = {
     'name' => 'Parametric Cabinet',
@@ -1761,7 +1761,7 @@ module KeroCabinet
       </style>
       </head>
       <body>
-      <header class="editor-header"><div><h1>Kero Cabinet</h1><p>Design your cabinet. Fine-tune only what you need.</p></div><span class="version-tag">v0.23.5 &middot; mm</span></header>
+      <header class="editor-header"><div><h1>Kero Cabinet</h1><p>Design your cabinet. Fine-tune only what you need.</p></div><span class="version-tag">v0.24.0 &middot; mm</span></header>
       <p id="linked-notice" class="linked-notice" hidden></p>
       <nav class="editor-tabs" role="tablist" aria-label="Cabinet settings">
         <button id="tab-size" type="button" role="tab" data-tab="size" aria-controls="panel-size" aria-selected="true" onclick="showTab('size')">Size &amp; fronts</button>
@@ -2285,30 +2285,75 @@ module KeroCabinet
     end.uniq { |group| group[:key] }.sort_by { |group| [group[:thickness].to_f,group[:material]] }
   end
 
-  # Some SketchUp preference backends re-evaluate quoted strings on read.
-  # Base64 keeps serialized JSON quotes out of that native preference layer.
+  def sheet_preferences_path
+    root=if RUBY_PLATFORM.match?(/mswin|mingw|cygwin/)
+      ENV['APPDATA'] || File.join(Dir.home,'AppData','Roaming')
+    elsif RUBY_PLATFORM.include?('darwin')
+      File.join(Dir.home,'Library','Application Support')
+    else
+      ENV['XDG_DATA_HOME'] || File.join(Dir.home,'.local','share')
+    end
+    File.join(root,'Kero Cabinet','sheet-preferences.json')
+  end
+
+  def sheet_file_records
+    path=sheet_preferences_path
+    return {} unless File.exist?(path)
+    data=JSON.parse(File.read(path,encoding:'UTF-8'))
+    unless data.is_a?(Hash) && data['schema']==1 && data['records'].is_a?(Hash)
+      raise ArgumentError,'Unrecognized saved sheet preferences format.'
+    end
+    data['records']
+  rescue JSON::ParserError,IOError,SystemCallError => e
+    raise ArgumentError,"Could not read saved sheet preferences at #{path}: #{e.message}. The file has not been replaced."
+  end
+
   def read_sheet_record(key,legacy_key=nil)
-    raw=Sketchup.read_default('KeroCabinet',key,'')
-    unless raw.nil? || raw.to_s.empty?
-      raise ArgumentError,'Unrecognized sheet preference format.' unless raw.is_a?(String) && raw.start_with?('KCJSON1:')
-      return JSON.parse(Base64.strict_decode64(raw.delete_prefix('KCJSON1:')))
+    records=sheet_file_records
+    return records[key] if records.key?(key)
+    # Import readable native preferences from earlier versions only when the
+    # durable file has no record. New writes never rely on this native cache.
+    [key,legacy_key].compact.each do |name|
+      begin
+        raw=Sketchup.read_default('KeroCabinet',name,'')
+        next if raw.nil? || raw.to_s.empty?
+        json=raw.start_with?('KCJSON1:') ? Base64.strict_decode64(raw.delete_prefix('KCJSON1:')) : raw
+        return JSON.parse(json)
+      rescue SyntaxError,StandardError
+        next
+      end
     end
-    return nil unless legacy_key
-    begin
-      legacy=Sketchup.read_default('KeroCabinet',legacy_key,'')
-      return nil if legacy.nil? || legacy.to_s.empty?
-      JSON.parse(legacy)
-    rescue SyntaxError,StandardError
-      nil
+    nil
+  end
+
+  def write_sheet_records(values)
+    require 'fileutils'
+    require 'tempfile'
+    path=sheet_preferences_path
+    records=sheet_file_records.merge(values)
+    text=JSON.pretty_generate({'schema'=>1,'records'=>records})+"\n"
+    FileUtils.mkdir_p(File.dirname(path))
+    # Same-directory replacement is atomic. Flush the actual file before
+    # replacement; SketchUp shutdown and plugin reload are not required.
+    Tempfile.create(['sheet-preferences-','.tmp'],File.dirname(path)) do |file|
+      file.binmode
+      file.write(text)
+      file.flush
+      file.fsync
+      temporary=file.path
+      file.close
+      File.rename(temporary,path)
     end
+    unless sheet_file_records==records
+      raise ArgumentError,'Sheet preferences readback did not match the saved file.'
+    end
+    values
+  rescue IOError,SystemCallError => e
+    raise ArgumentError,"Sheet prices could not be saved to #{path}: #{e.message}. Correct access to this folder and retry."
   end
 
   def write_sheet_record(key,value)
-    encoded='KCJSON1:'+Base64.strict_encode64(JSON.generate(value))
-    success=Sketchup.write_default('KeroCabinet',key,encoded)
-    unless success && Sketchup.read_default('KeroCabinet',key,'')==encoded
-      raise ArgumentError,'Sheet preferences could not be saved. Prices have not been confirmed as remembered. Check SketchUp preference access and retry.'
-    end
+    write_sheet_records(key=>value)
     value
   end
 
@@ -2327,8 +2372,9 @@ module KeroCabinet
     end
   end
 
-  def save_sheet_price_catalog(rows,settings,catalog,edits={})
-    updated=catalog.dup
+  def save_sheet_price_catalog(rows,settings,_catalog=nil,edits={},remember_settings:false)
+    # Re-read disk so an older report cannot overwrite newer/deleted profiles.
+    updated=read_sheet_price_catalog
     raise ArgumentError,'Invalid pending sheet prices.' unless edits.is_a?(Hash) && edits.length<=1000
     allowed=sheet_price_groups(rows).map { |group| group[:key] }
     edits.each do |key,value|
@@ -2354,7 +2400,9 @@ module KeroCabinet
       value=settings['prices'][group[:key]]
       value.nil? ? updated.delete(key) : updated[key]=value
     end
-    write_sheet_record('sheet_prices_v2',updated)
+    records={'sheet_prices_v2'=>updated}
+    records['sheet_settings_v2']=settings if remember_settings
+    write_sheet_records(records)
     updated
   end
 
@@ -2545,25 +2593,31 @@ module KeroCabinet
       <!doctype html><html lang="en"><head><meta charset="utf-8"><style>body{font:14px -apple-system,Arial,sans-serif;padding:22px;background:#f5f6f1;color:#253b30}h1{font-size:21px}.grid{display:grid;grid-template-columns:1fr 1fr;gap:16px}label{display:block;font-size:12px;margin:6px 0}input[type=number],input[type=text],select{box-sizing:border-box;width:100%;padding:10px;border:1px solid #bdcbb7;border-radius:6px}button{padding:12px;background:#355e40;color:white;border:0;border-radius:6px;margin-top:18px;cursor:pointer}p{font-size:12px;line-height:1.5;color:#65705e}#error{color:#ae3429}</style></head><body>
       <h1>Sheet settings</h1><p>Set stock size before generating the cut list. These dimensions apply separately to each sheet material and thickness. Timber stays in the list but is excluded from sheet counts.</p>
       <form id="sheet-form"><div class="grid"><div><label for="width">Sheet width (mm)</label><input id="width" type="number" min="100" max="10000" step="any" required></div><div><label for="length">Sheet length (mm)</label><input id="length" type="number" min="100" max="10000" step="any" required></div><div><label for="kerf">Saw kerf (mm)</label><input id="kerf" type="number" min="0" max="20" step="any" required></div><div><label for="edge">Edge trim per side (mm)</label><input id="edge" type="number" min="0" max="100" step="any" required></div></div>
-      <label><input id="rotate" type="checkbox"> Allow 90-degree rotation</label><p>Rotation off keeps cut-list Length along sheet Length; grain metadata is not stored. The layout is a placement estimate and may use more sheets than an optimal solution.</p><h2>Sheet prices</h2><label for="currency">Currency</label><select id="currency"><option value="TRY">TRY</option><option value="EUR">EUR</option><option value="USD">USD</option></select><div class="grid" id="sheet-prices"></div><p>Price per whole sheet, for each material/thickness and the stock size above. Prices are remembered for this size and currency after generating. Leave blank for Not priced; enter 0 explicitly for free stock. Use up to two decimals, with a dot or comma and no thousands separators. No currency conversion.</p><p id="error" role="alert"></p><button type="submit">Generate cut list and layout</button> <button type="button" onclick="window.sketchup.cancel_setup()">Cancel</button></form>
+      <label><input id="rotate" type="checkbox"> Allow 90-degree rotation</label><p>Rotation off keeps cut-list Length along sheet Length; grain metadata is not stored. The layout is a placement estimate and may use more sheets than an optimal solution.</p><h2>Sheet prices</h2><label for="currency">Currency</label><select id="currency"><option value="TRY">TRY</option><option value="EUR">EUR</option><option value="USD">USD</option></select><p id="price-profile"></p><div class="grid" id="sheet-prices"></div><p>Price per whole sheet, for each material/thickness and the stock size above. Prices save on this computer when you finish editing a price or choose Save prices. Saved prices survive Cancel, SketchUp restarts and plugin updates. Leave blank for Not priced; enter 0 explicitly for free stock. Use up to two decimals, with a dot or comma and no thousands separators. No currency conversion.</p><p id="price-status" role="status" aria-live="polite"></p><p id="error" role="alert"></p><button type="button" onclick="saveSheetPrices()">Save prices</button> <button type="submit">Generate cut list and layout</button> <button type="button" onclick="window.sketchup.cancel_setup()">Cancel</button></form>
       <script>
       const payload=#{values};
       const initial=payload.settings,priceGroups=payload.groups,priceCatalog=payload.catalog;
-      let activePriceKeys={},priceEdits={};
+      let activePriceKeys={},priceEdits={},priceSaveRevision=0;
       for(const key of ['width','length','kerf','edge'])document.getElementById(key).value=initial[key];
       document.getElementById('rotate').checked=initial.rotate;
       document.getElementById('currency').value=initial.currency;
       function escapePrice(text){return String(text).split('&').join('&amp;').split('<').join('&lt;').split('>').join('&gt;').split('"').join('&quot;').split("'").join('&#39;');}
       function stockPriceKey(group){const dimensions=[Number(document.getElementById('width').value),Number(document.getElementById('length').value)].sort((a,b)=>a-b).map(n=>n.toFixed(3));return JSON.stringify([group.material,group.thickness,...dimensions,document.getElementById('currency').value]);}
       function renderSheetPrices(){
+        document.getElementById('price-profile').textContent='Price profile: '+document.getElementById('width').value+' x '+document.getElementById('length').value+' mm / '+document.getElementById('currency').value+'. Different stock sizes and currencies keep separate prices.';
+        document.getElementById('price-status').textContent='';
         priceGroups.forEach((group,i)=>{const input=document.getElementById('sheet-price-'+i);if(input&&activePriceKeys[group.key]){const key=activePriceKeys[group.key];if(input.value!==(priceCatalog[key]??''))priceEdits[key]=input.value;priceCatalog[key]=input.value;}});
         activePriceKeys={};
         document.getElementById('sheet-prices').innerHTML=priceGroups.map((group,i)=>{const key=stockPriceKey(group);activePriceKeys[group.key]=key;const value=priceCatalog[key]??'';return '<div><label for="sheet-price-'+i+'">'+escapePrice(group.material)+' / '+escapePrice(group.thickness)+' mm</label><input type="text" inputmode="decimal" maxlength="20" id="sheet-price-'+i+'" placeholder="Not priced" value="'+escapePrice(value)+'"></div>';}).join('')||'<p>No sheet materials in this scope.</p>';
+        priceGroups.forEach((group,i)=>document.getElementById('sheet-price-'+i).addEventListener('change',saveSheetPrices));
       }
       for(const key of ['width','length','currency'])document.getElementById(key).addEventListener('change',renderSheetPrices);
       renderSheetPrices();
-      document.getElementById('sheet-form').addEventListener('submit',event=>{event.preventDefault();const data={};for(const key of ['width','length','kerf','edge'])data[key]=Number(document.getElementById(key).value);data.rotate=document.getElementById('rotate').checked;data.currency=document.getElementById('currency').value;data.prices={};priceGroups.forEach((group,i)=>{const value=document.getElementById('sheet-price-'+i).value;data.prices[group.key]=value;const key=activePriceKeys[group.key];if(value!==(priceCatalog[key]??''))priceEdits[key]=value;});data.price_edits=priceEdits;window.sketchup.generate_layout(JSON.stringify(data));});
-      function sheetError(message){document.getElementById('error').textContent=message;}
+      function sheetPricePayload(){const data={};for(const key of ['width','length','kerf','edge'])data[key]=Number(document.getElementById(key).value);data.rotate=document.getElementById('rotate').checked;data.currency=document.getElementById('currency').value;data.prices={};priceGroups.forEach((group,i)=>{const value=document.getElementById('sheet-price-'+i).value;data.prices[group.key]=value;const key=activePriceKeys[group.key];if(value!==(priceCatalog[key]??''))priceEdits[key]=value;});data.price_edits=priceEdits;return data;}
+      function saveSheetPrices(){const data=sheetPricePayload();data.request_id=++priceSaveRevision;document.getElementById('price-status').textContent='Saving prices...';document.getElementById('error').textContent='';window.sketchup.save_prices(JSON.stringify(data));}
+      function sheetPricesSaved(revision){if(revision===priceSaveRevision)document.getElementById('price-status').textContent='Prices saved on this computer.';}
+      document.getElementById('sheet-form').addEventListener('submit',event=>{event.preventDefault();window.sketchup.generate_layout(JSON.stringify(sheetPricePayload()));});
+      function sheetError(message){document.getElementById('error').textContent=message;document.getElementById('price-status').textContent='';}
       </script></body></html>
     HTML
   end
@@ -2578,14 +2632,25 @@ module KeroCabinet
     @sheet_setup_dialog=dialog
     dialog.set_html(sheet_setup_html(initial,groups,catalog))
     dialog.add_action_callback('cancel_setup') { |_context| dialog.close }
+    dialog.add_action_callback('save_prices') do |_context,raw|
+      begin
+        payload=JSON.parse(raw)
+        revision=Integer(payload.delete('request_id'))
+        edits=payload.delete('price_edits')||{}
+        settings=validate_sheet_settings(payload)
+        save_sheet_price_catalog(rows,settings,nil,edits,remember_settings:true)
+        dialog.execute_script("sheetPricesSaved(#{revision})")
+      rescue StandardError => e
+        dialog.execute_script("sheetError(#{JSON.generate(e.message)})")
+      end
+    end
     dialog.add_action_callback('generate_layout') do |_context,raw|
       begin
         payload=JSON.parse(raw)
         edits=payload.delete('price_edits')||{}
         settings=validate_sheet_settings(payload)
         plan=sheet_layout(rows,settings)
-        save_sheet_price_catalog(rows,settings,catalog,edits)
-        write_sheet_record('sheet_settings_v2',settings)
+        save_sheet_price_catalog(rows,settings,nil,edits,remember_settings:true)
         show_cutlist_report(rows,scope,plan)
         dialog.close
       rescue StandardError => e

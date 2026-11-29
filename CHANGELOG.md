@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.24.0
+
+- Store sheet prices and setup in a durable per-user JSON file outside the plugin directory instead of relying on SketchUp native preference persistence.
+- Save through a same-directory temporary file with flush, disk sync, replacement and readback verification. Preserve existing data and show an error for failed writes or corrupt saved files.
+- Add price-field autosave, an explicit Save prices button, confirmed save status and an active stock-size/currency profile label. Saved prices survive Cancel and do not require report generation.
+- Import readable legacy native records and re-read the current catalog before saving to avoid overwriting newer/deleted inactive profiles from an old prompt snapshot.
+- Add real-file, fresh-process persistence tests, failed-write/corruption checks and autosave/reopen coverage. Native SketchUp restart/UI verification remains separate.
+
+
 ## 0.23.5
 
 - Seat the first overlay wood drawer directly on the structural cabinet floor or section divider, removing its extra support-height offset and lower guide pair.

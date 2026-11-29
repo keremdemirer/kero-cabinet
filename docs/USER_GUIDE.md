@@ -4,7 +4,7 @@
 
 **A parametric cabinet builder for SketchUp.** Enter dimensions and a bay layout to create an editable cabinet component.
 
-Version: **v0.23.5 (early development)**. The original project reports use in SketchUp 2025. Automated tests use a mock SketchUp API; they are not runtime integration tests.
+Version: **v0.24.0 (early development)**. The original project reports use in SketchUp 2025. Automated tests use a mock SketchUp API; they are not runtime integration tests.
 
 ## Features
 
@@ -26,14 +26,14 @@ For external output, the project targets **CutList v4.1.12** for the current wor
 
 1. Download the RBZ from the `kero-cabinet-rbz` artifact of a successful GitHub Actions run, or build it locally.
 2. In SketchUp, open **Extensions > Extension Manager > Install Extension**.
-3. Select `Kero_Cabinet_v0.23.5.rbz` and restart SketchUp.
+3. Select `Kero_Cabinet_v0.24.0.rbz` and restart SketchUp.
 4. Choose **Extensions > Kero Cabinet > Create new cabinet...**.
 
 To edit a cabinet, select its component and choose **Kero Cabinet | Edit parameters** from the context menu, or **Edit selected cabinet...** from the extension menu.
 
 ## Updates from GitHub
 
-Install v0.23.5 once using the RBZ. Future releases can be installed from
+Install v0.24.0 once using the RBZ. Future releases can be installed from
 **Extensions > Kero Cabinet > Check for updates...**, without downloading or
 installing another RBZ manually. The plugin reloads automatically after an update. Apply or cancel any open cabinet
 editor changes before starting: editors close during reload. The model is not
@@ -467,7 +467,8 @@ open a separate **Sheet settings** screen. Enter sheet width/length, saw kerf,
 edge trim per side and whether 90-degree rotation is allowed. Defaults are
 2100 x 2800 mm, 3 mm kerf, 10 mm trim and rotation enabled. Last successful
 settings are remembered. Cancel closes the prompt without creating a report or
-changing the model. **Change sheet settings...** reopens it from an existing report.
+changing the model. Prices and setup values already saved through price autosave
+or Save prices remain saved. **Change sheet settings...** reopens it from an existing report.
 
 The Sheet layout header includes a Usage by thickness table: requested part count,
 net area in square metres, sheet count, waste and not-fitted count for each thickness.
@@ -514,20 +515,41 @@ is accepted as the decimal separator, without thousands separators. Blank means
 **Not priced**; an explicit `0` means free stock. Negative/non-numeric prices are
 rejected. Values are calculated in integer cents to avoid monetary rounding drift.
 
-From v0.22.1, JSON preference records are Base64-encoded before storage to avoid
-quote-sensitive native preference reads. Each write is checked by reading it back;
-a failed write/readback produces an explicit error. Valid legacy records are read
-when no new record exists. Unreadable old records may require entering prices once
-again; legacy records are retained. This encoding is not encryption.
+From v0.24.0, prices and setup values are written to a separate local JSON file,
+not the SketchUp native preference cache. Writes use a temporary file in the same
+folder, flush it to disk, replace the saved file and read it back. An error is
+shown if saving fails. A corrupt existing file is reported rather than silently
+replaced with empty prices. Tests save real files and reopen them in a fresh Ruby
+process with no native preference state; this does not replace native UI testing.
 
-Successful report generation remembers prices in this SketchUp installation,
-keyed by material, thickness, sheet dimensions and currency. Swapping sheet width
-and length preserves the same stock price; changing physical size or currency
-loads its own rate or a blank. There is no currency conversion. Previously saved
-profiles not used in the current report are retained. Edits made while switching
-sizes/currencies in the prompt are saved when generating; Cancel discards pending
-changes. Clearing a price deletes that saved profile. Stock dimensions in the
-price key are normalized to 0.001 mm.
+- macOS: `~/Library/Application Support/Kero Cabinet/sheet-preferences.json`
+- Windows: `%APPDATA%/Kero Cabinet/sheet-preferences.json`
+- Other Ruby test hosts: `$XDG_DATA_HOME/Kero Cabinet/sheet-preferences.json`, or
+  `~/.local/share/Kero Cabinet/sheet-preferences.json` when that variable is unset.
+
+This file is outside the plugin installation directory and is shared across
+SketchUp versions for the same user. It can be backed up separately. Readable
+Base64 or JSON records from older native preferences are imported when saving;
+unreadable or previously lost records require re-entry. Old native preferences
+are retained. The file contains plain JSON, not encrypted data.
+
+Finish editing a price (leave its field) to save automatically, or click
+**Save prices** explicitly. A successful write displays **Prices saved on this
+computer**. Saving prices also remembers the active sheet dimensions, currency,
+kerf, edge trim and rotation. No packing calculation or report generation is
+needed. **Generate cut list and layout** also saves a valid setup. **Cancel**
+closes setup without generating a report; successfully saved prices remain.
+Invalid prices or inaccessible storage produce an error instead of a saved status.
+
+Profiles are keyed by material, thickness, sheet dimensions and currency.
+Swapping sheet width and length preserves the same stock price; changing physical
+size or currency loads its own rate or a blank. The form shows the active size
+and currency to distinguish profiles. There is no currency conversion. Previously
+saved profiles not used in the current report are retained. Switching profiles
+keeps pending edits until the next successful save/generation. Clearing a price
+and leaving the field deletes that saved profile. Stock dimensions are normalized
+to 0.001 mm. Each save re-reads the catalog so an older report's initial snapshot
+does not restore a deleted price or replace newer inactive profiles.
 
 The thickness summary includes **Sheet cost**, and a **Sheet costs** table breaks
 out each material/thickness, sheet count, unit price and amount. Cost is the fitted
