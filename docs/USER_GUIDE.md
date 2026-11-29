@@ -4,7 +4,7 @@
 
 **A parametric cabinet builder for SketchUp.** Enter dimensions and a bay layout to create an editable cabinet component.
 
-Version: **v0.23.3 (early development)**. The original project reports use in SketchUp 2025. Automated tests use a mock SketchUp API; they are not runtime integration tests.
+Version: **v0.23.4 (early development)**. The original project reports use in SketchUp 2025. Automated tests use a mock SketchUp API; they are not runtime integration tests.
 
 ## Features
 
@@ -26,14 +26,14 @@ For external output, the project targets **CutList v4.1.12** for the current wor
 
 1. Download the RBZ from the `kero-cabinet-rbz` artifact of a successful GitHub Actions run, or build it locally.
 2. In SketchUp, open **Extensions > Extension Manager > Install Extension**.
-3. Select `Kero_Cabinet_v0.23.3.rbz` and restart SketchUp.
+3. Select `Kero_Cabinet_v0.23.4.rbz` and restart SketchUp.
 4. Choose **Extensions > Kero Cabinet > Create new cabinet...**.
 
 To edit a cabinet, select its component and choose **Kero Cabinet | Edit parameters** from the context menu, or **Edit selected cabinet...** from the extension menu.
 
 ## Updates from GitHub
 
-Install v0.23.3 once using the RBZ. Future releases can be installed from
+Install v0.23.4 once using the RBZ. Future releases can be installed from
 **Extensions > Kero Cabinet > Check for updates...**, without downloading or
 installing another RBZ manually. The plugin reloads automatically after an update. Apply or cancel any open cabinet
 editor changes before starting: editors close during reload. The model is not
@@ -315,7 +315,15 @@ The bottom rests on the lower piece; all extra height is above the bottom.
 **Minimum guide segment height** defaults to 20 mm. This setting uses the saved
 `wood_runner_width` key from v0.23.0 but now means vertical height, not horizontal
 projection. Pieces must meet this minimum below the first channel, between
-channels and above the last. Insufficient spacing is rejected. Drawer walls
+channels and above the last. This minimum is not added below every moving box.
+Upper drawer bottoms align with their front lower edges. In Fit available height,
+box walls and organizer interiors grow into the reclaimed space; a saved Limit
+height cap still applies. Only the first drawer above an actual cabinet floor or
+divider may sit higher than its front bottom: it must leave room for the first
+support segment and clear the frame by the front gap. Guides/backing now start
+at the physical floor/divider top, including usable space behind a face-frame
+rail, rather than at the frame opening. Layout-only drawer section boundaries
+introduce no new support-height offset. Insufficient segment spacing is rejected. Drawer walls
 clear the inner guide faces by the independently selected box clearance, at least
 1 mm. Guide thickness minus
 side clearance must leave at least 2 mm of bottom bearing (default 5 mm).

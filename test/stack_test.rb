@@ -99,6 +99,12 @@ class StackTest < Minitest::Test
         previous.each { |a| current.each { |b| refute overlap?(a,b),"#{a.name}/#{b.name}" } }
       end
       if slide=='wood_runner'
+        # A layout-only section boundary does not introduce bottom offset again.
+        (2..count).each do |index|
+          front=parts.find { |p| p.name=="Bay 1 section #{index} drawer front 1" }.bounds_mm
+          bottom=parts.find { |p| p.name=="Bay 1 section #{index} drawer 1 bottom" }.bounds_mm
+          assert_in_delta front[0][2],bottom[0][2],0.001
+        end
         assert_equal (count+1)*2,parts.count { |p| p.name.match?(/fixed wood guide \d/) }
         assert parts.select { |p| p.name.include?('fixed wood guide') }.all? { |p| p.name.start_with?('Bay 1 section 1 ') }
         # Each actual channel is still bottom stock plus 2 mm, including the section boundary.

@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.23.4
+
+- Align upper wood-runner drawer bottoms with the lower edges of their single structural fronts, removing the repeated 20 mm bottom offset.
+- Apply minimum vertical guide height only to fixed guide segments. Retain necessary first-drawer floor/divider support and face-frame clearance.
+- Extend guides/backing down to the physical cavity floor behind frame rails and recover available box/organizer height in Fit mode. Saved height caps still apply.
+- Preserve channel height, side clearances, section boundaries and metal-slide geometry. Regenerate or explicitly migrate existing cabinets to apply the new geometry.
+
+
 ## 0.23.3
 
 - Omit horizontal divider panels and matching face-frame rails between adjacent drawer-only layout sections, for all sliding systems.

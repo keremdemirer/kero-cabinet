@@ -33,6 +33,11 @@ class WoodRunnerTest < Minitest::Test
         back=find(parts,"Bay 1 drawer #{j} back rail")
         rails=%w[left right].map { |side| find(parts,"Bay 1 fixed wood guide #{j} #{side}") }
         assert_equal 4,parts.count { |p| p.name.start_with?("Bay 1 drawer #{j} ") }
+        if j>1
+          assert_in_delta front.bounds_mm[0][2],base.bounds_mm[0][2],0.001
+        else
+          assert_operator base.bounds_mm[0][2],:>=,c['toe']+c['panel']+c['wood_runner_width']-0.001
+        end
         assert_in_delta opening+1,base.bounds_mm[0][0],0.001
         assert_in_delta c['width']-opening-1,base.bounds_mm[1][0],0.001
         assert_in_delta 7,left.bounds_mm[0][0]-base.bounds_mm[0][0],0.001
@@ -64,6 +69,33 @@ class WoodRunnerTest < Minitest::Test
       assert_in_delta right.bounds_mm[0][0]-left.bounds_mm[1][0],preview['width'],0.001
       assert_in_delta back.bounds_mm[0][1]-left.bounds_mm[0][1],preview['depth'],0.001
     end
+  end
+  def test_flush_bottoms_recover_box_and_organizer_height_without_losing_support
+    c,_cabinet,parts=build('frame'=>true,'style'=>'inset','frame_width'=>38)
+    preview=KeroCabinet.generate_parts(nil,c,nil,preview:true)
+    (1..3).each do |index|
+      front=find(parts,"Bay 1 drawer front #{index}").bounds_mm
+      bottom=find(parts,"Bay 1 drawer #{index} bottom").bounds_mm
+      side=find(parts,"Bay 1 drawer #{index} left side").bounds_mm
+      assert_in_delta front[0][2],bottom[0][2],0.001
+      assert_in_delta side[1][2]-bottom[1][2],preview[index-1]['plan']['height'],0.001
+      if index==2
+        assert_in_delta front[1][2]-4,side[1][2],0.001
+        old_box_bottom=front[0][2]+20
+        assert_in_delta 20,old_box_bottom-bottom[0][2],0.001
+      end
+    end
+    # A low overlay front cannot put the first bottom through the structural floor.
+    c,_cabinet,parts=build('frame'=>false,'style'=>'overlay')
+    first=find(parts,'Bay 1 drawer 1 bottom').bounds_mm
+    floor=find(parts,'Bottom panel').bounds_mm
+    assert_in_delta 20,first[0][2]-floor[1][2],0.001
+    guide=find(parts,'Bay 1 fixed wood guide 1 left').bounds_mm
+    assert_in_delta floor[1][2],guide[0][2],0.001
+    assert_in_delta first[0][2],guide[1][2],0.001
+    upper=find(parts,'Bay 1 drawer 2 bottom').bounds_mm
+    front=find(parts,'Bay 1 drawer front 2').bounds_mm
+    assert_in_delta front[0][2],upper[0][2],0.001
   end
   def test_opening_keeps_rails_fixed_and_restores_drawer_exactly
     _c,cabinet,parts=build
