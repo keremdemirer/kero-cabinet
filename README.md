@@ -3,7 +3,7 @@
 ![Kero Cabinet: parametric cabinet design, cut lists, sheet layouts and material costs](docs/assets/kero-cabinet-banner.svg)
 
 [![CI](https://github.com/keremdemirer/kero-cabinet/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/keremdemirer/kero-cabinet/actions/workflows/ci.yml)
-![Version](https://img.shields.io/badge/version-0.22.1-355e49)
+![Version](https://img.shields.io/badge/version-0.23.0-355e49)
 ![Platform](https://img.shields.io/badge/platform-SketchUp_Desktop-526879)
 
 **Build configurable cabinets in SketchUp, generate cut lists, plan sheet layouts and estimate sheet material costs.**
@@ -17,7 +17,7 @@ Kero Cabinet is a Ruby extension for parametric woodworking and workshop furnitu
 | Design | Plan | Review |
 | --- | --- | --- |
 | Doors, drawers, shelves and mixed sections | Native cut lists with CSV export | Open doors and slide drawers out for inspection |
-| Face-frame or frameless; inset or overlay fronts | Sheet layouts with kerf, edge trim and rotation settings | Check sheet usage and waste by thickness |
+| Metal slides or wood runners with single-front drawers | Sheet layouts with kerf, edge trim and rotation settings | Check sheet usage and waste by thickness |
 | Independent front/rear layouts on double-sided cabinets | Whole-sheet counts per material and thickness | Calculate costs using remembered sheet prices |
 | Worktops, timber toe kicks, casters or no base | Panel dividers and Gridfinity layout previews | Edit linked cabinet families together |
 
@@ -26,7 +26,7 @@ All design dimensions use millimetres. Overall height includes the selected base
 ## Install in SketchUp
 
 1. Open [GitHub Actions](https://github.com/keremdemirer/kero-cabinet/actions/workflows/ci.yml) and select a successful run for **main**. A GitHub sign-in is required to download workflow artifacts.
-2. Under **Artifacts**, download **kero-cabinet-rbz** and extract the ZIP to get `Kero_Cabinet_v0.22.1.rbz`. Artifact downloads may expire; if none is available, [build the RBZ from source](docs/DEVELOPMENT.md). GitHub's **Download ZIP** contains source, not an installable extension.
+2. Under **Artifacts**, download **kero-cabinet-rbz** and extract the ZIP to get `Kero_Cabinet_v0.23.0.rbz`. Artifact downloads may expire; if none is available, [build the RBZ from source](docs/DEVELOPMENT.md). GitHub's **Download ZIP** contains source, not an installable extension.
 3. In SketchUp Desktop, choose **Extensions > Extension Manager > Install Extension** and select the RBZ. Restart SketchUp after the first installation.
 4. Open **Extensions > Kero Cabinet > Create new cabinet...**.
 
@@ -54,6 +54,17 @@ Export the part table as CSV or open **Print...** for the report and sheet diagr
 
 The packing heuristic does not guarantee the minimum possible sheet count. Layouts represent rectangular blanks, not CNC toolpaths; physical grain, edge banding and machining are not calculated. [See reporting details](docs/USER_GUIDE.md#sheet-settings-and-stock-layout).
 
+## Drawers without metal slides
+
+Choose **Build > Drawer sliding system > Wood runners - single-front drawer**.
+Fixed ledges use 6 mm sheet stock by default. The drawer bottom extends 10 mm
+past each side wall, with 1 mm clearance per side at the clear opening. The
+visible front is also the structural front wall, so there is no second box front.
+The bottom sits underneath the side/back walls. Runner dimensions and fit are
+adjustable; wood parts are included in cut lists, sheet layouts and material costs.
+See [wood runner construction](docs/USER_GUIDE.md#wood-runners-and-single-front-drawers)
+for defaults, mounting assumptions and partial-extension limits.
+
 ## Documentation
 
 | Resource | What you will find |
@@ -68,7 +79,7 @@ The packing heuristic does not guarantee the minimum possible sheet count. Layou
 
 ## Compatibility and project status
 
-**Early development, currently v0.22.1.** The project is used with SketchUp Desktop 2025. Other SketchUp versions are not confirmed. It requires the desktop Ruby extension environment; SketchUp for Web cannot run this RBZ.
+**Early development, currently v0.23.0.** The project is used with SketchUp Desktop 2025. Other SketchUp versions are not confirmed. It requires the desktop Ruby extension environment; SketchUp for Web cannot run this RBZ.
 
 Automated checks cover geometry, editor behavior, updates and reports using mock SketchUp APIs. They are not a complete native SketchUp integration suite. Third-party **CutList v4.1.12** measurement/classification has separate mock-based checks; **OpenCutList** compatibility has not been validated.
 

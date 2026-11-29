@@ -71,6 +71,18 @@ class MigrationTest < Minitest::Test
     KeroCabinet.migrate_all(@model)
     assert_equal original_pose,pose(first)
   end
+  def test_wood_runner_migration_preserves_one_front_and_fixed_support_poses
+    @c=KeroCabinet.validate_config(@c.merge('drawer_slide'=>'wood_runner'))
+    first=cabinet
+    KeroCabinet.set_interior_visibility(first,1,true)
+    before=pose(first)
+    KeroCabinet.migrate_all(@model)
+    assert_equal before,pose(first)
+    parts=first.definition.entities.instances
+    assert_equal 8,parts.count { |part| part.name.include?('fixed wood runner') }
+    refute parts.any? { |part| part.name.match?(/drawer \d+ front rail/) }
+    assert_equal 'wood_runner',JSON.parse(KeroCabinet.cabinet_config_raw(first))['drawer_slide']
+  end
   def test_nested_shared_containers_are_scanned_once_and_unused_definitions_ignored
     container=@model.definitions.add('Container')
     nested=cabinet

@@ -47,3 +47,14 @@ members are raised to leave the underside open; this does not generate the
 specified 35 mm rear notches, 6 mm hook bores, angled locking-device holes,
 grooves, brackets, or the physical runners. This geometry is not a complete
 production drawer or certified hardware compatibility check.
+
+## Wood runners (no metal slides)
+
+The optional **Wood runners - single-front drawer** system is custom sheet-stock
+construction, not a manufacturer hardware profile. Two fixed horizontal ledges
+(default 6 mm thick) carry a projecting drawer bottom. The visible front is the
+only structural front wall. Drawer bottom stock must be at least 6 mm; width,
+clearances and support dimensions are configurable. No load rating, mounting
+fasteners, travel stops or anti-tip retainers are generated. See the
+[wood runner user guide](docs/USER_GUIDE.md#wood-runners-and-single-front-drawers)
+for geometry and fit assumptions.

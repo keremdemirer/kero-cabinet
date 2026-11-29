@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.23.0
+
+- Add optional wood runners using 6 mm horizontal sheet ledges by default, with adjustable support width, bottom overhang and side clearance.
+- Use a projecting bottom under the side/back walls and a single structural front, with no duplicate box-front panel in this mode.
+- Keep ledges fixed during interior inspection and limit wood-runner preview travel to 45% of box depth.
+- Include supports and widened bottoms in cut lists, sheet layouts and material costs; preserve organizers, linked families, mixed sections and double-sided layouts.
+- Preserve existing metal-slide defaults and saved configurations. Runner attachments, physical stops and anti-tip retainers are not generated.
+
+
 ## v0.22.1 - 2026-10-31
 - Encode sheet settings and price catalogs before writing native preferences, avoiding JSON quote re-evaluation failures observed in SketchUp.
 - Verify write success with immediate readback instead of silently claiming prices were remembered.

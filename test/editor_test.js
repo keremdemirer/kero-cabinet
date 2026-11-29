@@ -16,7 +16,7 @@ let submitted = null, focused = null;
 const radios = ['sides_full','top_bottom_full'].map(value=>({value,checked:false}));
 function attr(tag,key){const m=tag.match(new RegExp('(?:^|\\s)'+key+'="([^"]*)"'));return m?m[1]:null;}
 const panelStarts = ['size','layout','build','base','worktop'].map(key=>[key,core.indexOf('id="panel-'+key+'"')]).sort((a,b)=>a[1]-b[1]);
-for(const match of core.matchAll(/<(?:input|select|button|div|p|span|section)[^>]*\bid="([\w-]+)"[^>]*>/g)){
+for(const match of core.matchAll(/<(?:input|select|button|div|p|span|section|details)[^>]*\bid="([\w-]+)"[^>]*>/g)){
  const id=match[1],tag=match[0];let value='';
  const panel=panelStarts.filter(([,offset])=>offset<match.index).pop();
  const attrs={};const parent=id==='frame_width'||id==='frame_depth'?{tagName:'DETAILS',open:false,parentElement:null}:null;
@@ -129,3 +129,18 @@ context.moveBay(1,-1);assert.deepStrictEqual(context.collectConfig().bays,before
 context.moveBay(0,-1);assert.deepStrictEqual(context.collectConfig().bays,beforeMove.bays);
 assert(elements.bays.innerHTML.includes('Move bay up / left'));
 console.log('Bay Up/Down reorders complete layouts and preserves the other face.');
+
+// Wood runners expose their own settings and retain them across system changes.
+elements.drawer_slide.value='wood_runner';context.updateDrawerHardware();
+assert(!elements['wood-runner-fields'].hidden);assert(elements.undermount_length.disabled);
+assert(!elements.drawer_rear_gap.disabled);assert(!elements.wood_runner_thickness.disabled);
+assert(elements.hardware_hint.textContent.includes('structural front wall'));
+elements.wood_runner_thickness.value='6';elements.wood_bottom_overhang.value='12';
+context.submitConfig();assert.equal(submitted.drawer_slide,'wood_runner');
+assert.equal(submitted.wood_runner_thickness,6);assert.equal(submitted.wood_bottom_overhang,12);
+elements.drawer_slide.value='side_48';context.updateDrawerHardware();assert(elements['wood-runner-fields'].hidden);
+assert(elements.wood_runner_thickness.disabled);context.submitConfig();assert.equal(submitted.wood_bottom_overhang,12);
+elements.drawer_slide.value='wood_runner';context.updateDrawerHardware();
+elements.wood_side_gap.value='0';submitted=null;context.submitConfig();assert.equal(submitted,null);
+assert.equal(focused,'wood_side_gap');assert(!elements['panel-build'].hidden);
+console.log('Wood runner fields, one-front explanation, serialization, retained settings and validation passed.');

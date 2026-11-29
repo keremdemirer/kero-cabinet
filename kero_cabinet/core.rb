@@ -1,5 +1,5 @@
 # frozen_string_literal: true
-# Kero Cabinet v0.22.1, SketchUp 2020+; all design inputs use millimetres.
+# Kero Cabinet v0.23.0, SketchUp 2020+; all design inputs use millimetres.
 require 'sketchup.rb'
 require 'json'
 require_relative 'updater'
@@ -9,7 +9,7 @@ module KeroCabinet
 
   %i[DICT VERSION DEFAULT DRAWER_SLIDES].each { |name| remove_const(name) if const_defined?(name, false) }
   DICT = 'kero_cabinet'.freeze
-  VERSION = '0.22.1'.freeze
+  VERSION = '0.23.0'.freeze
 
   DEFAULT = {
     'name' => 'Parametric Cabinet',
@@ -28,6 +28,10 @@ module KeroCabinet
     'drawer_thickness' => 12,
     'drawer_bottom' => 12,
     'drawer_slide' => 'side_48',
+    'wood_runner_thickness' => 6,
+    'wood_runner_width' => 20,
+    'wood_bottom_overhang' => 10,
+    'wood_side_gap' => 1,
     'undermount_length' => 0,
     'drawer_rear_gap' => 10,
     'drawer_height_mode' => 'fit',
@@ -170,6 +174,7 @@ module KeroCabinet
   # Manufacturer minimum drawer height, not just the metal slide height.
   # Clearances above/below the box are Kero Cabinet allowances, not quoted specs.
   DRAWER_SLIDES = {
+    'wood_runner' => { name: 'Wood runners - single-front drawer', minimum: 0, side: 0 },
     'side_35' => { name: 'Low-profile side mount (2132C reference)', minimum: 35.1, side: 13.0 },
     'side_48' => { name: 'Easy-close side mount (3832EC reference)', minimum: 47.7, side: 13.5 },
     'undermount_563h' => { name: 'Undermount (TANDEM 563H reference)', minimum: 0, recess: 13, lower: 14, upper: 6 }
@@ -181,6 +186,7 @@ module KeroCabinet
   end
 
   def drawer_vertical_allowance(c)
+    return c['wood_runner_thickness'] + 5 if c['drawer_slide'] == 'wood_runner'
     c['drawer_slide'] == 'undermount_563h' ? 20 : 8
   end
 
@@ -258,6 +264,8 @@ module KeroCabinet
     c['name'] = 'Parametric Cabinet' if c['name'].empty?
     {
       'width' => [300, 5000], 'height' => [100, 3500], 'depth' => [250, 5000],
+      'wood_runner_thickness' => [3, 18], 'wood_runner_width' => [10, 60],
+      'wood_bottom_overhang' => [3, 30], 'wood_side_gap' => [0.5, 3],
       'rail_width' => [40, 200], 'drawer_thickness' => [6, 30],
       'worktop_thickness' => [6,100], 'worktop_front_overhang' => [0,300],
       'worktop_rear_overhang' => [0,300], 'worktop_left_overhang' => [0,300], 'worktop_right_overhang' => [0,300],
@@ -272,6 +280,15 @@ module KeroCabinet
     end
     unless DRAWER_SLIDES.key?(c['drawer_slide'])
       raise ArgumentError, 'Select a supported drawer slide profile.'
+    end
+    if c['drawer_slide'] == 'wood_runner'
+      raise ArgumentError, 'Wood runners require a drawer bottom at least 6 mm thick.' if c['drawer_bottom'] < 6
+      if c['wood_runner_width'] < c['wood_runner_thickness']
+        raise ArgumentError, 'Wood runner width must be at least its sheet thickness.'
+      end
+      if c['wood_runner_width'] - c['wood_side_gap'] < 3
+        raise ArgumentError, 'Wood runner width must provide at least 3 mm of bottom bearing after side clearance.'
+      end
     end
     if c['drawer_slide'] == 'undermount_563h'
       if c['drawer_thickness'] < 12 || c['drawer_thickness'] > 16
@@ -573,6 +590,7 @@ module KeroCabinet
       { name: "#{stock_number(a)} x #{stock_number(b)} mm Timber", base: [1.0, a, b], type: 'timber' }
     else
       thickness = case role
+      when 'Wood runner' then c['wood_runner_thickness']
       when 'Back panel' then c['back']
       when 'Door / drawer front' then c['front']
       when 'Drawer box' then name.end_with?(' bottom') ? c['drawer_bottom'] : c['drawer_thickness']
@@ -923,9 +941,10 @@ module KeroCabinet
           # Preserve outer box dimensions and runner clearances as stock changes.
           profile = DRAWER_SLIDES.fetch(c['drawer_slide'])
           undermount = c['drawer_slide'] == 'undermount_563h'
+          wood = c['drawer_slide'] == 'wood_runner'
           dt = c['drawer_thickness']
           bottom_t = c['drawer_bottom']
-          side_clearance = undermount ? 21.0 - dt : profile[:side]
+          side_clearance = wood ? c['wood_bottom_overhang'] + c['wood_side_gap'] : undermount ? 21.0 - dt : profile[:side]
           runner_left = face_frame ? [opening_left,cavity_left].max : cavity_left
           runner_width = face_frame ? [opening_right,cavity_right].min - runner_left : cavity_width
           dbx = runner_left + side_clearance
@@ -939,7 +958,7 @@ module KeroCabinet
           if undermount && rear_inside - dby < dbd + rear_allowance
             raise ArgumentError, "#{section_name}: the #{dbd} mm TANDEM drawer needs at least #{dbd+rear_allowance} mm behind the box front. Select a shorter length or increase depth."
           end
-          lower_clearance = undermount ? 14.0 : 4.0
+          lower_clearance = wood ? c['wood_runner_thickness'] + 1.0 : undermount ? 14.0 : 4.0
           upper_clearance = undermount ? 6.0 : 4.0
           allowance = lower_clearance + upper_clearance
           recess = undermount ? 13.0 : 0.0
@@ -959,22 +978,53 @@ module KeroCabinet
             end
             dbh = [dbh, c['drawer_height_limit']].min
           end
-          dbz = undermount ? box_lower : box_lower + (box_upper - box_lower - dbh) / 2
+          dbz = undermount || wood ? box_lower : box_lower + (box_upper - box_lower - dbh) / 2
           raise ArgumentError, 'Insufficient internal space for the drawer box.' if dbw < 80 || dbd < 100 || dbh + 0.001 < required_box
           if dbw - 2*dt <= 0.25 || dbd - 2*dt <= 0.25 || dbh - recess - bottom_t <= 0.25
             raise ArgumentError, 'Drawer stock is too thick for the available box dimensions.'
           end
           tag = "#{section_name} drawer #{j+1}"
-          add.call("#{tag} left side", 'Drawer box', dbx, dby, dbz, dt, dbd, dbh)
-          add.call("#{tag} right side", 'Drawer box', dbx+dbw-dt, dby, dbz, dt, dbd, dbh)
-          add.call("#{tag} front rail", 'Drawer box', dbx+dt, dby, dbz+recess, dbw-2*dt, dt, dbh-recess)
-          add.call("#{tag} back rail", 'Drawer box', dbx+dt, dby+dbd-dt, dbz+recess, dbw-2*dt, dt, dbh-recess)
-          add.call("#{tag} bottom", 'Drawer box', dbx+dt, dby+dt, dbz+recess,
-                   dbw-2*dt, dbd-2*dt, bottom_t)
+          if wood
+            # One structural front: no second box-front rail behind the visible front.
+            # The bottom is under the side/back walls and projects at both sides.
+            add.call("#{tag} left side", 'Drawer box', dbx, dby, dbz+bottom_t, dt, dbd, dbh-bottom_t)
+            add.call("#{tag} right side", 'Drawer box', dbx+dbw-dt, dby, dbz+bottom_t, dt, dbd, dbh-bottom_t)
+            add.call("#{tag} back rail", 'Drawer box', dbx+dt, dby+dbd-dt, dbz+bottom_t, dbw-2*dt, dt, dbh-bottom_t)
+            overhang = c['wood_bottom_overhang']
+            add.call("#{tag} bottom", 'Drawer box', dbx-overhang, dby, dbz, dbw+2*overhang, dbd, bottom_t)
+            # Horizontal ledges use the selected thin sheet stock. Face-frame
+            # setbacks widen the ledge back to the actual supporting case wall.
+            runner_right = runner_left + runner_width
+            rail_left_end = runner_left + c['wood_runner_width']
+            rail_right_start = runner_right - c['wood_runner_width']
+            if rail_left_end >= rail_right_start
+              raise ArgumentError, "#{section_name}: wood runners overlap. Reduce runner width or increase bay width."
+            end
+            rail_y = [fd,dby].max
+            rail_depth = dby+dbd-rail_y
+            raise ArgumentError, "#{section_name}: wood runner depth is too short." if rail_depth < 100
+            rail_z = dbz-c['wood_runner_thickness']
+            # Fixed parts deliberately have no drawer assembly prefix.
+            add.call("#{section_name} fixed wood runner #{j+1} left", 'Wood runner', cavity_left, rail_y, rail_z,
+                     rail_left_end-cavity_left, rail_depth, c['wood_runner_thickness'])
+            add.call("#{section_name} fixed wood runner #{j+1} right", 'Wood runner', rail_right_start, rail_y, rail_z,
+                     cavity_right-rail_right_start, rail_depth, c['wood_runner_thickness'])
+            inside_y = dby
+            inside_depth = dbd-dt
+          else
+            add.call("#{tag} left side", 'Drawer box', dbx, dby, dbz, dt, dbd, dbh)
+            add.call("#{tag} right side", 'Drawer box', dbx+dbw-dt, dby, dbz, dt, dbd, dbh)
+            add.call("#{tag} front rail", 'Drawer box', dbx+dt, dby, dbz+recess, dbw-2*dt, dt, dbh-recess)
+            add.call("#{tag} back rail", 'Drawer box', dbx+dt, dby+dbd-dt, dbz+recess, dbw-2*dt, dt, dbh-recess)
+            add.call("#{tag} bottom", 'Drawer box', dbx+dt, dby+dt, dbz+recess,
+                     dbw-2*dt, dbd-2*dt, bottom_t)
+            inside_y = dby+dt
+            inside_depth = dbd-2*dt
+          end
           begin
-            plan=organizer_plan((section['organizers'] || [])[j] || organizer_defaults,dbw-2*dt,dbd-2*dt,dbh-recess-bottom_t)
+            plan=organizer_plan((section['organizers'] || [])[j] || organizer_defaults,dbw-2*dt,inside_depth,dbh-recess-bottom_t)
             organizer_previews << { 'key'=>"#{i}:#{bay['kind']=='stack' ? section_index : -1}:#{j}", 'plan'=>plan }
-            generate_organizer(entities,tag,plan,[dbx+dt,dby+dt,dbz+recess+bottom_t],model) unless preview
+            generate_organizer(entities,tag,plan,[dbx+dt,inside_y,dbz+recess+bottom_t],model) unless preview
           rescue ArgumentError => e
             raise ArgumentError, "#{tag} organizer: #{e.message}"
           end
@@ -1463,7 +1513,7 @@ module KeroCabinet
         if section['kind']=='door'
           groups << { 'label'=>"#{label} - doors",'kind'=>'door','fronts'=>(1..section['doors']).map { |j| "#{prefix} door #{j}" } }
         elsif section['kind']=='drawer'
-          section['drawers'].times { |j| groups << { 'label'=>"#{label} - drawer #{j+1}#{j.zero? ? ' (bottom)' : ''}",'kind'=>'drawer','tag'=>"#{prefix} drawer #{j+1}",'fronts'=>["#{prefix} drawer front #{j+1}"] } }
+          section['drawers'].times { |j| groups << { 'label'=>"#{label} - drawer #{j+1}#{j.zero? ? ' (bottom)' : ''}",'kind'=>'drawer','travel'=>(c['drawer_slide']=='wood_runner' ? 0.45 : 0.9),'tag'=>"#{prefix} drawer #{j+1}",'fronts'=>["#{prefix} drawer front #{j+1}"] } }
         end
       end
     end
@@ -1501,7 +1551,7 @@ module KeroCabinet
         side=parts.find { |part| part.name=="#{group['tag']} left side" }
         next unless side
         low,high=interior_bounds(side)
-        shift=Geom::Transformation.new([0,(group['rear'] ? 1 : -1)*(high[1]-low[1])*0.9,0])
+        shift=Geom::Transformation.new([0,(group['rear'] ? 1 : -1)*(high[1]-low[1])*group.fetch('travel',0.9),0])
         parts.select { |part| part.name==group['fronts'].first || part.name.start_with?("#{group['tag']} ") }.each do |part|
           part.transformation=shift*part.transformation
         end
@@ -1558,7 +1608,7 @@ module KeroCabinet
       <!doctype html><html lang="en"><head><meta charset="utf-8"><style>
       body{font:14px -apple-system,BlinkMacSystemFont,Arial,sans-serif;color:#253b30;background:#f5f6f1;padding:18px}h1{font-size:19px}p{font-size:12px;line-height:1.5;color:#66705e}.row{display:flex;gap:12px;align-items:center;background:white;border:1px solid #dce2d5;padding:14px;margin:8px 0;border-radius:8px}.row input{width:18px;height:18px}button{padding:10px;border:1px solid #bac8b2;border-radius:6px;background:white;color:#355e40;cursor:pointer}#error{color:#ae3429}
       </style></head><body><h1>Interior view</h1><p>Open individual sections. Drawers slide forward with their fronts, boxes and organizers. Doors swing 90 degrees from their outer hinge edges. Changes appear immediately and can be undone. This panel uses the saved cabinet layout; apply pending parameter edits first.</p>
-      <p>#{linked ? 'Linked copies share this view state.' : 'This view applies only to the selected cabinet.'} Close all before measuring overall cabinet bounds or exporting the assembled model. Drawer travel is a preview at 90% of box depth; actual hardware stroke and hinge clearance are not simulated.</p>
+      <p>#{linked ? 'Linked copies share this view state.' : 'This view applies only to the selected cabinet.'} Close all before measuring overall cabinet bounds or exporting the assembled model. Drawer travel is a preview: 45% of box depth for wood runners, 90% for metal slides. Travel stops, anti-tip retention, actual hardware stroke and hinge clearance are not simulated.</p>
       <button onclick="setAll(true)">Open all</button> <button onclick="setAll(false)">Close all</button><div id="groups"></div><p id="error"></p>
       <script>
       const initial=#{initial};
@@ -1638,7 +1688,7 @@ module KeroCabinet
       </style>
       </head>
       <body>
-      <header class="editor-header"><div><h1>Kero Cabinet</h1><p>Design your cabinet. Fine-tune only what you need.</p></div><span class="version-tag">v0.22.1 &middot; mm</span></header>
+      <header class="editor-header"><div><h1>Kero Cabinet</h1><p>Design your cabinet. Fine-tune only what you need.</p></div><span class="version-tag">v0.23.0 &middot; mm</span></header>
       <p id="linked-notice" class="linked-notice" hidden></p>
       <nav class="editor-tabs" role="tablist" aria-label="Cabinet settings">
         <button id="tab-size" type="button" role="tab" data-tab="size" aria-controls="panel-size" aria-selected="true" onclick="showTab('size')">Size &amp; fronts</button>
@@ -1720,16 +1770,22 @@ module KeroCabinet
             <div><label for="drawer_height_limit">Maximum box height (mm)</label><input id="drawer_height_limit" type="number" min="25" max="3000" step="1"></div>
           </div>
           <details class="help-details"><summary>How this works</summary><p class="hint">Fit fills the available height after hardware clearances. Limit caps box height and still shrinks it to fit smaller openings. Front dimensions stay unchanged. Applies to all drawers.</p></details>
-          <div style="margin-bottom:12px"><label for="drawer_slide">Drawer hardware</label><select id="drawer_slide" onchange="updateDrawerHardware()"><optgroup label="Side mount"><option value="side_48">Side mount - Easy-close / 47.7 mm min. box</option><option value="side_35">Side mount - Low-profile / 35.1 mm min. box</option></optgroup><optgroup label="Undermount"><option value="undermount_563h">Undermount - Blum TANDEM 563H reference</option></optgroup></select></div>
+          <div style="margin-bottom:12px"><label for="drawer_slide">Drawer sliding system</label><select id="drawer_slide" onchange="updateDrawerHardware()"><optgroup label="No slide hardware"><option value="wood_runner">Wood runners - single-front drawer</option></optgroup><optgroup label="Side mount"><option value="side_48">Side mount - Easy-close / 47.7 mm min. box</option><option value="side_35">Side mount - Low-profile / 35.1 mm min. box</option></optgroup><optgroup label="Undermount"><option value="undermount_563h">Undermount - Blum TANDEM 563H reference</option></optgroup></select></div>
           <div style="margin-bottom:12px"><label for="undermount_length">Undermount drawer length (mm)</label><select id="undermount_length"><option value="0">Auto - longest fitting</option><option>229</option><option>305</option><option>381</option><option>457</option><option>533</option></select></div>
-          <div style="margin-bottom:12px"><label for="drawer_rear_gap">Side-mount rear clearance (mm)</label><input id="drawer_rear_gap" type="number" min="3" max="50" step="1"></div>
+          <div style="margin-bottom:12px"><label for="drawer_rear_gap">Wood / side-mount rear clearance (mm)</label><input id="drawer_rear_gap" type="number" min="3" max="50" step="1"></div>
           <details class="help-details"><summary>How this works</summary><p class="hint">Auto chooses the longest supported TANDEM length that fits. This reference supports up to 533 mm, so deeper cabinets can retain unused rear space. Saved manual lengths stay fixed; select Auto to recalculate.</p></details>
+          <details id="wood-runner-fields" class="advanced" hidden><summary>Wood runner settings</summary><div class="grid two">
+            <div><label for="wood_runner_thickness">Runner sheet thickness (mm)</label><input id="wood_runner_thickness" type="number" min="3" max="18" step="0.5"></div>
+            <div><label for="wood_runner_width">Support width past opening (mm)</label><input id="wood_runner_width" type="number" min="10" max="60" step="1"></div>
+            <div><label for="wood_bottom_overhang">Bottom overhang per side (mm)</label><input id="wood_bottom_overhang" type="number" min="3" max="30" step="0.5"></div>
+            <div><label for="wood_side_gap">Bottom side clearance (mm)</label><input id="wood_side_gap" type="number" min="0.5" max="3" step="0.5"></div>
+          </div><p class="hint">Horizontal sheet ledges stay fixed to the case walls. Frame setbacks widen them back to the walls. The bottom rests on the ledges and fits through the clear opening. Fit a test drawer to actual stock and provide mounting and removable travel stops separately.</p></details>
           <p id="hardware_hint" class="hint"></p>
           <div class="grid two">
             <div><label for="drawer_thickness">Drawer box thickness (mm)</label><input id="drawer_thickness" type="number" min="6" max="30"></div>
             <div><label for="drawer_bottom">Drawer bottom thickness (mm)</label><input id="drawer_bottom" type="number" min="3" max="24"></div>
           </div>
-          <details class="help-details"><summary>How this works</summary><p class="hint">Box sides and front/back members share the box thickness. The bottom fits between them. Visible drawer fronts use Door/front thickness. Outer box width follows the selected slide side clearance. Shallow box heights adapt to the opening.</p></details>
+          <details class="help-details"><summary>How this works</summary><p class="hint">Box sides and front/back members share the box thickness. Metal-slide bottoms fit between the walls. Wood-runner bottoms sit underneath and extend at both sides; the visible front is the only front wall. Visible drawer fronts use Door/front thickness. Outer box width follows the selected slide side clearance. Shallow box heights adapt to the opening.</p></details>
         </section></div>
 <div id="panel-base" role="tabpanel" data-panel="base" aria-labelledby="tab-base" hidden><section class="section"><h2>Base</h2><label for="base_type">Base type</label><select id="base_type" onchange="updateToeKick()"><option value="none">No base</option><option value="timber">Timber toe kick</option><option value="casters">Casters</option></select><p class="hint">Overall height includes the selected base and any enabled worktop. No base starts the cabinet at floor level.</p></section><div id="timber-base"><section class="section">
           <h2>Toe kick</h2>
@@ -1777,7 +1833,7 @@ module KeroCabinet
         function updateAccess(){const enabled=document.getElementById('double_sided').checked;document.getElementById('double-options').hidden=!enabled;document.getElementById('front_depth_share').disabled=!enabled;document.getElementById('layout_face').disabled=!enabled;document.getElementById('back_construction').disabled=enabled;document.getElementById('back').disabled=enabled;if(!enabled){document.getElementById('layout_face').value='front';switchLayoutFace('front');}updateConstruction();}
         function organizerKey(i,s,j){return (activeFace==='rear'?'rear:':'')+`${i}:${s}:${j}`;}
 
-        const ids = ['name','width','height','depth','panel','back','front','toe','gap','style','frame_width','frame_depth','timber_height','timber_thickness','top_construction','bottom_construction','back_construction','rail_width','drawer_thickness','drawer_bottom','drawer_slide','undermount_length','drawer_rear_gap','drawer_height_mode','drawer_height_limit','worktop_thickness','worktop_material','worktop_front_overhang','worktop_rear_overhang','worktop_left_overhang','worktop_right_overhang','base_type','caster_height','caster_diameter','caster_inset'];
+        const ids = ['name','width','height','depth','panel','back','front','toe','gap','style','frame_width','frame_depth','timber_height','timber_thickness','top_construction','bottom_construction','back_construction','rail_width','drawer_thickness','drawer_bottom','drawer_slide','wood_runner_thickness','wood_runner_width','wood_bottom_overhang','wood_side_gap','undermount_length','drawer_rear_gap','drawer_height_mode','drawer_height_limit','worktop_thickness','worktop_material','worktop_front_overhang','worktop_rear_overhang','worktop_left_overhang','worktop_right_overhang','base_type','caster_height','caster_diameter','caster_inset'];
         for (const id of ids) document.getElementById(id).value = initial[id];
         document.getElementById('frame').checked = !!initial.frame;
         document.getElementById('toe_frame').checked = !!initial.toe_frame;
@@ -1796,9 +1852,12 @@ module KeroCabinet
         function updateDrawerHardware(){
           document.getElementById('drawer_height_limit').disabled=document.getElementById('drawer_height_mode').value!=='limit';
           const under=document.getElementById('drawer_slide').value==='undermount_563h';
+          const wood=document.getElementById('drawer_slide').value==='wood_runner';
+          document.getElementById('wood-runner-fields').hidden=!wood;
+          for(const id of ['wood_runner_thickness','wood_runner_width','wood_bottom_overhang','wood_side_gap']) document.getElementById(id).disabled=!wood;
           document.getElementById('undermount_length').disabled=!under;
           document.getElementById('drawer_rear_gap').disabled=under;
-          document.getElementById('hardware_hint').textContent=under?'TANDEM reference: 12-16 mm sides; inside width = opening minus 42 mm; 13 mm recessed bottom; 14 mm below and 6 mm above the box. Front/back members are raised to leave the underside open. Hook holes, exact rear notches, locking devices and hardware models are not generated; prepare them using the manufacturer template.':'Side-mount height and side-space references. Kero Cabinet reserves 4 mm above and below the box. Check actual length, width limits, mounting and holes against the hardware datasheet.';
+          document.getElementById('hardware_hint').textContent=wood?'No metal slides. The visible front is the structural front wall; no duplicate front rail is created. The widened bottom rests on fixed sheet ledges. Bottom stock must be at least 6 mm. This is a removable partial-extension drawer; stops, anti-tip retainers and fasteners are not generated.':under?'TANDEM reference: 12-16 mm sides; inside width = opening minus 42 mm; 13 mm recessed bottom; 14 mm below and 6 mm above the box. Front/back members are raised to leave the underside open. Hook holes, exact rear notches, locking devices and hardware models are not generated; prepare them using the manufacturer template.':'Side-mount height and side-space references. Kero Cabinet reserves 4 mm above and below the box. Check actual length, width limits, mounting and holes against the hardware datasheet.';
         }
         function updateToeKick(){
           const mode=document.getElementById('base_type').value;

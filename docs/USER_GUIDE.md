@@ -4,7 +4,7 @@
 
 **A parametric cabinet builder for SketchUp.** Enter dimensions and a bay layout to create an editable cabinet component.
 
-Version: **v0.22.1 (early development)**. The original project reports use in SketchUp 2025. Automated tests use a mock SketchUp API; they are not runtime integration tests.
+Version: **v0.23.0 (early development)**. The original project reports use in SketchUp 2025. Automated tests use a mock SketchUp API; they are not runtime integration tests.
 
 ## Features
 
@@ -26,14 +26,14 @@ For external output, the project targets **CutList v4.1.12** for the current wor
 
 1. Download the RBZ from the `kero-cabinet-rbz` artifact of a successful GitHub Actions run, or build it locally.
 2. In SketchUp, open **Extensions > Extension Manager > Install Extension**.
-3. Select `Kero_Cabinet_v0.22.1.rbz` and restart SketchUp.
+3. Select `Kero_Cabinet_v0.23.0.rbz` and restart SketchUp.
 4. Choose **Extensions > Kero Cabinet > Create new cabinet...**.
 
 To edit a cabinet, select its component and choose **Kero Cabinet | Edit parameters** from the context menu, or **Edit selected cabinet...** from the extension menu.
 
 ## Updates from GitHub
 
-Install v0.22.1 once using the RBZ. Future releases can be installed from
+Install v0.23.0 once using the RBZ. Future releases can be installed from
 **Extensions > Kero Cabinet > Check for updates...**, without downloading or
 installing another RBZ manually. The plugin reloads automatically after an update. Apply or cancel any open cabinet
 editor changes before starting: editors close during reload. The model is not
@@ -271,10 +271,54 @@ requested depth. Oversized rails that cannot fit are rejected.
 
 **Drawer box thickness** controls the sides and front/back box members;
 **Drawer bottom thickness** controls the bottom independently. Both default to
-**12 mm**. The bottom fits between the four box members. Stock changes preserve
+**12 mm**. For metal slides, the bottom fits between the four box members. Wood runners use the under-mounted, projecting bottom described below. Stock changes preserve
 the outer box dimensions and side clearances for the selected runner profile. Visible drawer
 fronts still use the existing Door/front thickness setting. Bottom stock that
 cannot fit inside the box is rejected. These settings apply to all drawer bays.
+
+### Wood runners and single-front drawers
+
+Select **Build > Drawer sliding system > Wood runners - single-front drawer**.
+This optional system uses no metal slides and creates exactly five moving panels:
+two sides, one back, one bottom and one front. The visible front is the structural
+front wall, using **Door/front thickness**. No extra box-front rail is created.
+Sides butt against its back face; the bottom also meets that face. Set front and
+box thicknesses to the same value if using the same sheet stock for both.
+
+The bottom sits underneath the side/back walls and projects past both side walls.
+Default **Bottom overhang per side** is 10 mm. **Bottom side clearance** is 1 mm
+per side through the narrower of the case and face-frame openings. Outer side-wall
+width is therefore opening width minus twice (overhang + clearance). Bottom width
+is opening width minus twice clearance. **Drawer bottom thickness** must be at
+least 6 mm in this system; it remains independent of runner stock and defaults to
+the existing 12 mm. Load capacity is not calculated.
+
+Two horizontal sheet ledges per drawer remain fixed to the case/divider walls.
+Default **Runner sheet thickness** is 6 mm and **Support width past opening** is
+20 mm. With a face frame the ledges extend back to the actual case walls, so the
+cut blank can be wider than 20 mm. The bottom rests directly on their upper faces;
+there is 1 mm below each ledge to the available lower boundary and 4 mm above the
+box. Height-limited boxes stay on their supports. Rear clearance uses the shared
+**Wood / side-mount rear clearance** setting (default 10 mm). Ledges stop at the
+box rear and start behind the front/frame. No grooves are cut into the case.
+
+**Wood runner settings** is expandable and only appears with this system.
+Defaults are starting dimensions for fitting, not measured manufacturing
+clearances. Fit a sample to actual sheet thickness and finish before cutting all
+parts. Mounting screws, glue joints, reinforcement, travel stops and anti-tip
+retainers are not generated. Provide suitable attachment and removable stops
+separately; drawers can otherwise be pulled completely free. This is a removable,
+partial-extension design, without soft close or a rated commercial runner stroke.
+Interior view opens these drawers to 45% of box depth as a visual preview; this
+percentage is not a physical travel stop or a load rating.
+
+Supports are named **fixed wood runner** and remain still when opening drawers.
+They use ordinary sheet stock/material, so the native cut list, sheet layout and
+pricing include both supports per drawer and the widened bottom. Cut lists count
+one front per drawer. Organizers use the actual inside width and the deeper
+single-front interior. Mixed sections, linked copies, model migration and both
+faces of a double-sided cabinet use the same construction. Existing cabinets
+retain their metal-slide selection until explicitly changed.
 
 ### Drawer box height
 
@@ -481,7 +525,7 @@ parameter edits first; the live panel uses the saved cabinet layout.
 Each door section and individual drawer has an **Open** switch.
 
 Drawers slide forward as one assembly: applied front, box, divider panels and
-Gridfinity previews move together. Preview travel is 90% of the actual box depth.
+Gridfinity previews move together. Preview travel is 90% of the actual box depth for metal slides and 45% for wood runners.
 Doors swing outward by 90 degrees about their outer rear hinge edges; a single
 leaf is left-hinged and paired leaves open from opposite edges. Fronts remain
 visible. This is an open/closed pose, not an animation, commercial hinge model or

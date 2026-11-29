@@ -77,6 +77,24 @@ class NativeCutlistTest < Minitest::Test
     assert_equal generated.instances.length-4,rows.sum { |r| r[:quantity] }
     refute rows.any? { |r| r[:material].include?('Hardware') }
   end
+  def test_wood_runner_report_counts_fixed_ledges_and_one_front_per_drawer
+    c=KeroCabinet.validate_config(KeroCabinet.clone_defaults.merge('drawer_slide'=>'wood_runner',
+      'frame'=>false,'bays'=>[{'kind'=>'drawer','weight'=>1,'drawers'=>2,'doors'=>1,'shelves'=>0}]))
+    generated=MockEntities.new
+    KeroCabinet.generate_parts(generated,c,@model)
+    rows=report([wrap(generated.instances)])
+    assert_equal generated.instances.length,rows.sum { |r| r[:quantity] }
+    runners=rows.select { |row| row[:names].any? { |name| name.include?('fixed wood runner') } }
+    assert_equal 4,runners.sum { |row| row[:quantity] }
+    runners.each { |row| assert_equal [6,20],row.values_at(:thickness,:width) }
+    names=rows.flat_map { |row| row[:names] }
+    assert_equal 2,names.count { |name| name.include?('drawer front') }
+    refute names.any? { |name| name.match?(/drawer \d+ front rail/) }
+    base=generated.instances.find { |part| part.name=='Bay 1 drawer 1 bottom' }
+    row=rows.find { |item| item[:names].include?(base.name) }
+    expected=3.times.map { |axis| (base.bounds_mm[1][axis]-base.bounds_mm[0][axis]).round(3) }.sort
+    assert_equal expected,row.values_at(:thickness,:width,:length)
+  end
   def test_html_escaping_and_csv_formulas_and_print_controls
     rows=report(@parts.instances)
     rows[0][:names]=['<img src=x>', '=HYPERLINK("x")']
