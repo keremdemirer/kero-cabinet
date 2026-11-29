@@ -105,11 +105,11 @@ class StackTest < Minitest::Test
           bottom=parts.find { |p| p.name=="Bay 1 section #{index} drawer 1 bottom" }.bounds_mm
           assert_in_delta front[0][2],bottom[0][2],0.001
         end
-        assert_equal (count+1)*2,parts.count { |p| p.name.match?(/fixed wood guide \d/) }
+        assert_equal (style=='overlay' ? count : count+1)*2,parts.count { |p| p.name.match?(/fixed wood guide \d/) }
         assert parts.select { |p| p.name.include?('fixed wood guide') }.all? { |p| p.name.start_with?('Bay 1 section 1 ') }
         # Each actual channel is still bottom stock plus 2 mm, including the section boundary.
         count.times do |j|
-          low=parts.find { |p| p.name=="Bay 1 section 1 fixed wood guide #{j+1} left" }.bounds_mm
+          low=style=='overlay' && j==0 ? parts.find { |p| p.name=='Bottom panel' }.bounds_mm : parts.find { |p| p.name=="Bay 1 section 1 fixed wood guide #{j+1} left" }.bounds_mm
           high=parts.find { |p| p.name=="Bay 1 section 1 fixed wood guide #{j+2} left" }.bounds_mm
           assert_in_delta c['drawer_bottom']+c['wood_channel_clearance'],high[0][2]-low[1][2],0.001
         end

@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.23.5
+
+- Seat the first overlay wood drawer directly on the structural cabinet floor or section divider, removing its extra support-height offset and lower guide pair.
+- Preserve the overlay front projection and front gaps; the case panel itself carries the drawer bottom without added shims.
+- Trim the bottom frame rail only beneath affected drawer bays and trim a frame rail beneath a floor-seated drawer section to the divider top, preventing opening collisions while retaining door-bay frame height.
+- Update guide counts and cut lists; retain inset-front and metal-slide support behavior. Regenerate or explicitly migrate existing cabinets to apply the change.
+
+
 ## 0.23.4
 
 - Align upper wood-runner drawer bottoms with the lower edges of their single structural fronts, removing the repeated 20 mm bottom offset.

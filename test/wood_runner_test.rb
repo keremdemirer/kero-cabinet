@@ -23,7 +23,7 @@ class WoodRunnerTest < Minitest::Test
         'frame_width'=>25,'panel'=>thick_case ? 36 : 18,
         'drawer_height_mode'=>limited ? 'limit' : 'fit','drawer_height_limit'=>60)
       opening=[c['frame'] ? c['frame_width'] : 0,c['panel']].max
-      assert_equal 8,parts.count { |p| p.name.match?(/fixed wood guide \d/) }
+      assert_equal style=='overlay' ? 6 : 8,parts.count { |p| p.name.match?(/fixed wood guide \d/) }
       refute parts.any? { |p| p.name.match?(/drawer \d+ front rail/) }
       (1..3).each do |j|
         front=find(parts,"Bay 1 drawer front #{j}")
@@ -31,10 +31,14 @@ class WoodRunnerTest < Minitest::Test
         right=find(parts,"Bay 1 drawer #{j} right side")
         base=find(parts,"Bay 1 drawer #{j} bottom")
         back=find(parts,"Bay 1 drawer #{j} back rail")
-        rails=%w[left right].map { |side| find(parts,"Bay 1 fixed wood guide #{j} #{side}") }
+        floor_seated=style=='overlay' && j==1
+        rails=floor_seated ? [find(parts,'Bottom panel')] : %w[left right].map { |side| find(parts,"Bay 1 fixed wood guide #{j} #{side}") }
+        lateral=%w[left right].map { |side| find(parts,"Bay 1 fixed wood guide #{j+1} #{side}") }
         assert_equal 4,parts.count { |p| p.name.start_with?("Bay 1 drawer #{j} ") }
         if j>1
           assert_in_delta front.bounds_mm[0][2],base.bounds_mm[0][2],0.001
+        elsif floor_seated
+          assert_in_delta c['toe']+c['panel'],base.bounds_mm[0][2],0.001
         else
           assert_operator base.bounds_mm[0][2],:>=,c['toe']+c['panel']+c['wood_runner_width']-0.001
         end
@@ -44,13 +48,14 @@ class WoodRunnerTest < Minitest::Test
         assert_in_delta 7,base.bounds_mm[1][0]-right.bounds_mm[1][0],0.001
         [left,right,base].each { |p| assert_in_delta front.bounds_mm[1][1],p.bounds_mm[0][1],0.001 }
         [left,right,back].each { |p| assert_in_delta base.bounds_mm[1][2],p.bounds_mm[0][2],0.001 }
-        assert_in_delta opening,rails[0].bounds_mm[0][0],0.001
-        assert_in_delta c['width']-opening,rails[1].bounds_mm[1][0],0.001
-        assert_in_delta 2,left.bounds_mm[0][0]-rails[0].bounds_mm[1][0],0.001
-        assert_in_delta 2,rails[1].bounds_mm[0][0]-right.bounds_mm[1][0],0.001
+        assert_in_delta opening,lateral[0].bounds_mm[0][0],0.001
+        assert_in_delta c['width']-opening,lateral[1].bounds_mm[1][0],0.001
+        assert_in_delta 2,left.bounds_mm[0][0]-lateral[0].bounds_mm[1][0],0.001
+        assert_in_delta 2,lateral[1].bounds_mm[0][0]-right.bounds_mm[1][0],0.001
         rails.each do |rail|
-          assert_in_delta 6,rail.bounds_mm[1][0]-rail.bounds_mm[0][0],0.001
           assert_in_delta base.bounds_mm[0][2],rail.bounds_mm[1][2],0.001
+          next if floor_seated
+          assert_in_delta 6,rail.bounds_mm[1][0]-rail.bounds_mm[0][0],0.001
           bearing=[base.bounds_mm[1][0],rail.bounds_mm[1][0]].min-[base.bounds_mm[0][0],rail.bounds_mm[0][0]].max
           assert_in_delta 5,bearing,0.001
           assert_equal '6 mm Sheet',rail.material.name
@@ -89,13 +94,50 @@ class WoodRunnerTest < Minitest::Test
     c,_cabinet,parts=build('frame'=>false,'style'=>'overlay')
     first=find(parts,'Bay 1 drawer 1 bottom').bounds_mm
     floor=find(parts,'Bottom panel').bounds_mm
-    assert_in_delta 20,first[0][2]-floor[1][2],0.001
-    guide=find(parts,'Bay 1 fixed wood guide 1 left').bounds_mm
-    assert_in_delta floor[1][2],guide[0][2],0.001
-    assert_in_delta first[0][2],guide[1][2],0.001
+    assert_in_delta 0,first[0][2]-floor[1][2],0.001
+    refute parts.any? { |p| p.name=='Bay 1 fixed wood guide 1 left' }
+    guide=find(parts,'Bay 1 fixed wood guide 2 left').bounds_mm
+    assert_in_delta first[1][2]+2,guide[0][2],0.001
+    front=find(parts,'Bay 1 drawer front 1').bounds_mm
+    assert_in_delta c['panel']-c['gap'],first[0][2]-front[0][2],0.001
     upper=find(parts,'Bay 1 drawer 2 bottom').bounds_mm
     front=find(parts,'Bay 1 drawer front 2').bounds_mm
     assert_in_delta front[0][2],upper[0][2],0.001
+  end
+  def test_overlay_floor_support_preserves_other_bays_and_clears_the_frame_when_open
+    door={'kind'=>'door','weight'=>1,'doors'=>1,'drawers'=>1,'shelves'=>0}
+    %w[between full].product(%w[full rails]).each do |bottom_mode,top_mode|
+      c,cabinet,parts=build('style'=>'overlay','frame'=>true,'bottom_construction'=>bottom_mode,
+        'top_construction'=>top_mode,'bays'=>[door,drawer(2)])
+      floor=find(parts,'Bottom panel').bounds_mm
+      base=find(parts,'Bay 2 drawer 1 bottom').bounds_mm
+      front=find(parts,'Bay 2 drawer front 1').bounds_mm
+      assert_in_delta floor[1][2],base[0][2],0.001
+      assert_in_delta c['panel']-c['gap'],base[0][2]-front[0][2],0.001
+      assert_in_delta c['frame_width'],find(parts,'Bay 1 bottom face frame rail').bounds_mm[1][2]-c['toe'],0.001
+      assert_in_delta floor[1][2],find(parts,'Bay 2 bottom face frame rail').bounds_mm[1][2],0.001
+      refute parts.any? { |part| part.name=='Bay 2 fixed wood guide 1 left' }
+      original=parts.to_h { |part| [part.name,part.transformation.to_a] }
+      KeroCabinet.set_interior_visibility(cabinet,1,true)
+      moving=parts.select { |part| part.name=='Bay 2 drawer front 1' || part.name.start_with?('Bay 2 drawer 1 ') }
+      moving.each do |part|
+        parts.reject { |other| moving.include?(other) }.each { |fixed| refute overlap?(part,fixed),"#{part.name}/#{fixed.name}" }
+      end
+      KeroCabinet.set_interior_visibility(cabinet,'all',false)
+      assert_equal original,parts.to_h { |part| [part.name,part.transformation.to_a] }
+    end
+  end
+
+  def test_overlay_drawer_above_a_real_section_divider_rests_on_that_panel
+    door={'kind'=>'door','weight'=>1,'doors'=>1,'drawers'=>1,'shelves'=>0}
+    mixed={'kind'=>'stack','weight'=>1,'sections'=>[door,drawer(1)]}
+    _c,_cabinet,parts=build('style'=>'overlay','frame'=>true,'bays'=>[mixed])
+    divider=find(parts,'Bay 1 horizontal divider 1').bounds_mm
+    base=find(parts,'Bay 1 section 2 drawer 1 bottom').bounds_mm
+    rail=find(parts,'Bay 1 horizontal face frame rail 1').bounds_mm
+    assert_in_delta divider[1][2],base[0][2],0.001
+    assert_operator rail[1][2],:<=,base[0][2]+0.001
+    refute parts.any? { |part| part.name=='Bay 1 section 2 fixed wood guide 1 left' }
   end
   def test_opening_keeps_rails_fixed_and_restores_drawer_exactly
     _c,cabinet,parts=build

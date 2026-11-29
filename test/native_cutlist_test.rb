@@ -107,6 +107,17 @@ class NativeCutlistTest < Minitest::Test
     assert_equal 10,names.count { |name| name.match?(/fixed wood guide \d/) }
     assert_equal generated.instances.length,rows.sum { |row| row[:quantity] }
   end
+  def test_floor_seated_overlay_omits_the_unneeded_lower_guide_pair
+    section={'kind'=>'drawer','weight'=>1,'drawers'=>2,'doors'=>1,'shelves'=>0}
+    c=KeroCabinet.validate_config(KeroCabinet.clone_defaults.merge('drawer_slide'=>'wood_runner','style'=>'overlay','bays'=>[section]))
+    generated=MockEntities.new
+    KeroCabinet.generate_parts(generated,c,@model)
+    rows=report([wrap(generated.instances)])
+    names=rows.flat_map { |row| row[:names] }
+    assert_equal 4,names.count { |name| name.match?(/fixed wood guide \d/) }
+    refute names.any? { |name| name.match?(/fixed wood guide 1 /) }
+    assert_equal generated.instances.length,rows.sum { |row| row[:quantity] }
+  end
   def test_html_escaping_and_csv_formulas_and_print_controls
     rows=report(@parts.instances)
     rows[0][:names]=['<img src=x>', '=HYPERLINK("x")']

@@ -57,6 +57,20 @@ class DoubleSidedTest < Minitest::Test
     assert_equal original,parts.to_h { |p| [p.name,p.transformation.to_a] }
     assert_equal 10,KeroCabinet.generate_parts(nil,c,nil,preview:true).length
   end
+  def test_overlay_first_drawers_on_both_faces_rest_on_the_shared_floor
+    c=config('drawer_slide'=>'wood_runner','style'=>'overlay')
+    _model,cabinet,parts=generate(c)
+    floor=parts.find { |p| p.name=='Bottom panel' }.bounds_mm
+    ['','Rear '].each do |prefix|
+      base=parts.find { |p| p.name=="#{prefix}Bay 1 drawer 1 bottom" }.bounds_mm
+      assert_in_delta floor[1][2],base[0][2],0.001
+      refute parts.any? { |p| p.name=="#{prefix}Bay 1 fixed wood guide 1 left" }
+    end
+    original=parts.to_h { |p| [p.name,p.transformation.to_a] }
+    KeroCabinet.set_interior_visibility(cabinet,'all',true)
+    KeroCabinet.set_interior_visibility(cabinet,'all',false)
+    assert_equal original,parts.to_h { |p| [p.name,p.transformation.to_a] }
+  end
   def test_rear_opens_outward_with_organizers_and_closes_without_drift
     c=config
     _model,cabinet,parts=generate(c)

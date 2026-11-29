@@ -1,5 +1,5 @@
 # frozen_string_literal: true
-# Kero Cabinet v0.23.4, SketchUp 2020+; all design inputs use millimetres.
+# Kero Cabinet v0.23.5, SketchUp 2020+; all design inputs use millimetres.
 require 'sketchup.rb'
 require 'json'
 require_relative 'updater'
@@ -9,7 +9,7 @@ module KeroCabinet
 
   %i[DICT VERSION DEFAULT DRAWER_SLIDES].each { |name| remove_const(name) if const_defined?(name, false) }
   DICT = 'kero_cabinet'.freeze
-  VERSION = '0.23.4'.freeze
+  VERSION = '0.23.5'.freeze
 
   DEFAULT = {
     'name' => 'Parametric Cabinet',
@@ -775,7 +775,7 @@ module KeroCabinet
       cursor=top
     end
     segments << [cursor,high]
-    if segments.any? { |a,b| b-a < c['wood_runner_width']-0.001 }
+    if segments.each_with_index.any? { |(a,b),index| !(index.zero? && (b-a).abs<=0.001) && b-a < c['wood_runner_width']-0.001 }
       raise ArgumentError, "#{label}: vertical guide segments are too short. Increase drawer spacing/section height or reduce minimum guide segment height."
     end
     thickness=c['wood_runner_thickness']
@@ -787,9 +787,16 @@ module KeroCabinet
       add.call("#{label} fixed wood guide backing #{side}",stock,x,y,low,size,depth,high-low)
     end
     segments.each_with_index do |(bottom,top),index|
+      next if top-bottom <= 0.001 # The structural floor carries a floor-seated first drawer.
       add.call("#{label} fixed wood guide #{index+1} left",'Wood runner',opening_left,y,bottom,thickness,depth,top-bottom)
       add.call("#{label} fixed wood guide #{index+1} right",'Wood runner',opening_right-thickness,y,bottom,thickness,depth,top-bottom)
     end
+  end
+
+  def floor_seated_wood_bay?(c,bay)
+    return false unless c['drawer_slide']=='wood_runner' && c['style']=='overlay'
+    first=bay['kind']=='stack' ? bay['sections'].first : bay
+    first['kind']=='drawer'
   end
 
   def generate_single_parts(entities, c, model, preview: false, layout_only: false)
@@ -865,11 +872,24 @@ module KeroCabinet
     if face_frame
       add.call('Left face frame stile', 'Face frame', 0, 0, toe, fw, fd, h - toe)
       add.call('Right face frame stile', 'Face frame', w-fw, 0, toe, fw, fd, h-toe)
-      add.call('Bottom face frame rail', 'Face frame', fw, 0, toe, w-2*fw, fd, fw)
+      bottom_rails=c['bays'].map { |bay| floor_seated_wood_bay?(c,bay) ? [fw,t].min : fw }
+      if bottom_rails.all? { |height| height==fw }
+        add.call('Bottom face frame rail', 'Face frame', fw, 0, toe, w-2*fw, fd, fw)
+      else
+        # The lower frame must not project above the floor under wood drawers.
+        c['bays'].each_index do |index|
+          left=index.zero? ? fw : bounds[index]+fw/2
+          right=index==n-1 ? w-fw : bounds[index+1]-fw/2
+          height=bottom_rails[index]
+          stock=part_stock('', 'Face frame',c.merge('frame_width'=>height))
+          add.call("Bay #{index+1} bottom face frame rail",stock,left,0,toe,right-left,fd,height)
+        end
+      end
       add.call('Top face frame rail', 'Face frame', fw, 0, h-fw, w-2*fw, fd, fw)
       (1...n).each do |i|
+        start=toe+[bottom_rails[i-1],bottom_rails[i]].min
         add.call("Middle face frame stile #{i}", 'Face frame', bounds[i]-fw/2, 0,
-                 toe+fw, fw, fd, h-toe-2*fw)
+                 start, fw, fd, h-fw-start)
       end
     end
 
@@ -947,8 +967,12 @@ module KeroCabinet
           add.call("Bay #{i+1} horizontal divider #{section_index}", 'Case',
             cavity_left, fd, lower - t/2, cavity_width, depth_inside, t)
           if face_frame
-            add.call("Bay #{i+1} horizontal face frame rail #{section_index}", 'Face frame',
-              opening_left, 0, lower - fw/2, opening_right - opening_left, fd, fw)
+            rail_low=lower-fw/2
+            floor_seat=c['drawer_slide']=='wood_runner' && c['style']=='overlay' && section['kind']=='drawer'
+            rail_high=floor_seat ? [lower+fw/2,cavity_bottom].min : lower+fw/2
+            stock=part_stock('', 'Face frame',c.merge('frame_width'=>rail_high-rail_low))
+            add.call("Bay #{i+1} horizontal face frame rail #{section_index}",stock,
+              opening_left,0,rail_low,opening_right-opening_left,fd,rail_high-rail_low)
           end
         end
       case section['kind']
@@ -1014,10 +1038,13 @@ module KeroCabinet
           # including the bottom/top and mixed-section horizontal frame rails.
           box_lower = [z_front, box_cavity_bottom].max + lower_clearance
           if wood && j.zero? && (section_index.zero? || lower_divider)
-            # Only the first drawer above a real floor/divider needs a support
-            # segment and clearance over the frame. Upper drawers sit flush
-            # with their front bottoms; guide height is not a per-drawer gap.
-            box_lower = [box_lower,cavity_bottom+c['wood_runner_width'],box_cavity_bottom+g].max
+            if c['style']=='overlay'
+              # The real floor/divider replaces the lower guide segment. Keep
+              # the overlay front below it, but seat the box directly on it.
+              box_lower=cavity_bottom
+            else
+              box_lower = [box_lower,cavity_bottom+c['wood_runner_width'],box_cavity_bottom+g].max
+            end
           end
           box_upper = [z_front + cell, box_cavity_top].min - upper_clearance
           dbh = box_upper - box_lower
@@ -1734,7 +1761,7 @@ module KeroCabinet
       </style>
       </head>
       <body>
-      <header class="editor-header"><div><h1>Kero Cabinet</h1><p>Design your cabinet. Fine-tune only what you need.</p></div><span class="version-tag">v0.23.4 &middot; mm</span></header>
+      <header class="editor-header"><div><h1>Kero Cabinet</h1><p>Design your cabinet. Fine-tune only what you need.</p></div><span class="version-tag">v0.23.5 &middot; mm</span></header>
       <p id="linked-notice" class="linked-notice" hidden></p>
       <nav class="editor-tabs" role="tablist" aria-label="Cabinet settings">
         <button id="tab-size" type="button" role="tab" data-tab="size" aria-controls="panel-size" aria-selected="true" onclick="showTab('size')">Size &amp; fronts</button>
@@ -1827,7 +1854,7 @@ module KeroCabinet
             <div><label for="wood_bottom_overhang">Calculated bottom overhang (mm)</label><input id="wood_bottom_overhang" type="number" min="0.25" max="30" step="0.5" readonly disabled></div>
             <div><label for="wood_side_gap">Bottom side clearance (mm)</label><input id="wood_side_gap" type="number" min="0.5" max="3" step="0.5"></div>
             <div><label for="wood_channel_clearance">Extra channel height (mm)</label><input id="wood_channel_clearance" type="number" min="1" max="2" step="0.5"></div>
-          </div><p class="hint">Vertical sheet pieces on both walls leave a channel for each projecting bottom. Channel height = bottom thickness + extra height (12 + 2 = 14 mm by default). Box walls default to 2 mm clearance per guide face; bottom overhang is calculated automatically. Upper drawer bottoms align with their front lower edges. Only the first drawer above a real floor/divider reserves support height. Frame setbacks receive separate backing stock. Fit a sample to actual sheet thickness; mounting and removable stops are separate.</p></details>
+          </div><p class="hint">Vertical sheet pieces on both walls leave a channel for each projecting bottom. Channel height = bottom thickness + extra height (12 + 2 = 14 mm by default). Box walls default to 2 mm clearance per guide face; bottom overhang is calculated automatically. Upper drawer bottoms align with their front lower edges. The first overlay drawer rests on the actual floor/divider with no extra lower guide. Inset drawers retain required first-guide/frame clearance. Frame setbacks receive separate backing stock. Fit a sample to actual sheet thickness; mounting and removable stops are separate.</p></details>
           <p id="hardware_hint" class="hint"></p>
           <div class="grid two">
             <div><label for="drawer_thickness">Drawer box thickness (mm)</label><input id="drawer_thickness" type="number" min="6" max="30"></div>

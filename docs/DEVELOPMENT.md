@@ -53,7 +53,7 @@ python3 scripts/update_manifest.py --check
 bash scripts/build.sh
 ```
 
-Output: `dist/Kero_Cabinet_v0.23.4.rbz`.
+Output: `dist/Kero_Cabinet_v0.23.5.rbz`.
 
 CI checks English text, update checksums, Ruby syntax, geometry and interface behavior, and archive integrity on pushes and pull requests. Successful runs upload the installation package.
 
