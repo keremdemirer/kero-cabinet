@@ -1,5 +1,5 @@
 # frozen_string_literal: true
-# Kero Cabinet v0.23.0, SketchUp 2020+; all design inputs use millimetres.
+# Kero Cabinet v0.23.1, SketchUp 2020+; all design inputs use millimetres.
 require 'sketchup.rb'
 require 'json'
 require_relative 'updater'
@@ -9,7 +9,7 @@ module KeroCabinet
 
   %i[DICT VERSION DEFAULT DRAWER_SLIDES].each { |name| remove_const(name) if const_defined?(name, false) }
   DICT = 'kero_cabinet'.freeze
-  VERSION = '0.23.0'.freeze
+  VERSION = '0.23.1'.freeze
 
   DEFAULT = {
     'name' => 'Parametric Cabinet',
@@ -30,6 +30,7 @@ module KeroCabinet
     'drawer_slide' => 'side_48',
     'wood_runner_thickness' => 6,
     'wood_runner_width' => 20,
+    'wood_channel_clearance' => 2,
     'wood_bottom_overhang' => 10,
     'wood_side_gap' => 1,
     'undermount_length' => 0,
@@ -182,11 +183,14 @@ module KeroCabinet
 
   def drawer_minimum(c)
     profile = DRAWER_SLIDES.fetch(c['drawer_slide'])
+    if c['drawer_slide'] == 'wood_runner'
+      return c['drawer_bottom'] + [10.0,c['wood_runner_width']+c['wood_channel_clearance']-4].max
+    end
     [profile[:minimum], profile.fetch(:recess, 0) + c['drawer_bottom'] + 10.0].max
   end
 
   def drawer_vertical_allowance(c)
-    return c['wood_runner_thickness'] + 5 if c['drawer_slide'] == 'wood_runner'
+    return c['wood_runner_width'] + 4 if c['drawer_slide'] == 'wood_runner'
     c['drawer_slide'] == 'undermount_563h' ? 20 : 8
   end
 
@@ -264,7 +268,7 @@ module KeroCabinet
     c['name'] = 'Parametric Cabinet' if c['name'].empty?
     {
       'width' => [300, 5000], 'height' => [100, 3500], 'depth' => [250, 5000],
-      'wood_runner_thickness' => [3, 18], 'wood_runner_width' => [10, 60],
+      'wood_runner_thickness' => [3, 18], 'wood_runner_width' => [10, 60], 'wood_channel_clearance' => [1, 2],
       'wood_bottom_overhang' => [3, 30], 'wood_side_gap' => [0.5, 3],
       'rail_width' => [40, 200], 'drawer_thickness' => [6, 30],
       'worktop_thickness' => [6,100], 'worktop_front_overhang' => [0,300],
@@ -286,8 +290,11 @@ module KeroCabinet
       if c['wood_runner_width'] < c['wood_runner_thickness']
         raise ArgumentError, 'Wood runner width must be at least its sheet thickness.'
       end
-      if c['wood_runner_width'] - c['wood_side_gap'] < 3
-        raise ArgumentError, 'Wood runner width must provide at least 3 mm of bottom bearing after side clearance.'
+      if c['wood_runner_thickness'] - c['wood_side_gap'] < 2
+        raise ArgumentError, 'Vertical guide thickness must provide at least 2 mm of bottom bearing after side clearance.'
+      end
+      if c['wood_bottom_overhang'] + c['wood_side_gap'] < c['wood_runner_thickness'] + 1
+        raise ArgumentError, 'Increase bottom overhang: drawer walls need at least 1 mm clearance from the vertical guides.'
       end
     end
     if c['drawer_slide'] == 'undermount_563h'
@@ -755,6 +762,35 @@ module KeroCabinet
     generate_single_parts(entities,c,model,preview:preview)
   end
 
+  # Vertical sheet liners are split at each bottom to form continuous-depth
+  # channels. Only the moving bottom occupies each slot, not the drawer walls.
+  def generate_wood_guides(add,c,label,cavity_left,cavity_right,opening_left,opening_right,low,high,slots,y,depth)
+    raise ArgumentError, "#{label}: wood guide depth is too short." if depth < 100
+    cursor=low
+    segments=[]
+    slots.each do |bottom,top|
+      raise ArgumentError, "#{label}: wood guide channels overlap." if bottom < cursor-0.001
+      segments << [cursor,bottom]
+      cursor=top
+    end
+    segments << [cursor,high]
+    if segments.any? { |a,b| b-a < c['wood_runner_width']-0.001 }
+      raise ArgumentError, "#{label}: vertical guide segments are too short. Increase drawer spacing/section height or reduce minimum guide segment height."
+    end
+    thickness=c['wood_runner_thickness']
+    # Frame stiles can be farther inward than the case walls. Full-depth backing
+    # fills that exact setback; it is separate stock, never a floating guide.
+    [[cavity_left,opening_left-cavity_left,'left'],[opening_right,cavity_right-opening_right,'right']].each do |x,size,side|
+      next if size <= 0.25
+      stock={name:"#{stock_number(size)} mm Sheet",base:[1.0,1.0,size],type:'sheet'}
+      add.call("#{label} fixed wood guide backing #{side}",stock,x,y,low,size,depth,high-low)
+    end
+    segments.each_with_index do |(bottom,top),index|
+      add.call("#{label} fixed wood guide #{index+1} left",'Wood runner',opening_left,y,bottom,thickness,depth,top-bottom)
+      add.call("#{label} fixed wood guide #{index+1} right",'Wood runner',opening_right-thickness,y,bottom,thickness,depth,top-bottom)
+    end
+  end
+
   def generate_single_parts(entities, c, model, preview: false, layout_only: false)
     organizer_previews=[]
     w, h, d = c.values_at('width', 'height', 'depth')
@@ -770,7 +806,8 @@ module KeroCabinet
     add = lambda do |name, material, x, y, z, sx, sy, sz|
       outer=%w[Left\ side Right\ side Bottom\ panel Top\ panel Back\ panel Top\ front\ support\ rail Top\ rear\ support\ rail Back\ upper\ support\ rail Back\ lower\ support\ rail Toe\ kick\ front]
       next if layout_only && outer.include?(name)
-      box(entities, name, part_stock(name, material, c), x, y, z, sx, sy, sz, palette) unless preview
+      stock = material.is_a?(Hash) ? material : part_stock(name, material, c)
+      box(entities, name, stock, x, y, z, sx, sy, sz, palette) unless preview
     end
 
     # Carcass construction. The selected full-length direction also determines
@@ -934,6 +971,11 @@ module KeroCabinet
         if cell < required_box + drawer_vertical_allowance(c)
           raise ArgumentError, "#{section_name}: each drawer front has #{cell.round(1)} mm; this slide and stock need at least #{(required_box+drawer_vertical_allowance(c)).round(1)} mm. Reduce drawer count or increase the section height."
         end
+        wood_slots = []
+        runner_left = face_frame ? [opening_left,cavity_left].max : cavity_left
+        runner_width = face_frame ? [opening_right,cavity_right].min - runner_left : cavity_width
+        box_cavity_bottom = face_frame ? [cavity_bottom, section_index.zero? ? door_bottom : lower+fw/2].max : cavity_bottom
+        box_cavity_top = face_frame ? [cavity_top, section_index==sections.length-1 ? door_top : upper-fw/2].min : cavity_top
         count.times do |j|
           z_front = front_bottom + j*(cell+g)
           add.call("#{section_name} drawer front #{j+1}", 'Door / drawer front',
@@ -945,8 +987,6 @@ module KeroCabinet
           dt = c['drawer_thickness']
           bottom_t = c['drawer_bottom']
           side_clearance = wood ? c['wood_bottom_overhang'] + c['wood_side_gap'] : undermount ? 21.0 - dt : profile[:side]
-          runner_left = face_frame ? [opening_left,cavity_left].max : cavity_left
-          runner_width = face_frame ? [opening_right,cavity_right].min - runner_left : cavity_width
           dbx = runner_left + side_clearance
           dbw = runner_width - 2*side_clearance
           # The applied front fastens directly to the box front. Runner clearance
@@ -958,7 +998,7 @@ module KeroCabinet
           if undermount && rear_inside - dby < dbd + rear_allowance
             raise ArgumentError, "#{section_name}: the #{dbd} mm TANDEM drawer needs at least #{dbd+rear_allowance} mm behind the box front. Select a shorter length or increase depth."
           end
-          lower_clearance = wood ? c['wood_runner_thickness'] + 1.0 : undermount ? 14.0 : 4.0
+          lower_clearance = wood ? c['wood_runner_width'] : undermount ? 14.0 : 4.0
           upper_clearance = undermount ? 6.0 : 4.0
           allowance = lower_clearance + upper_clearance
           recess = undermount ? 13.0 : 0.0
@@ -967,8 +1007,6 @@ module KeroCabinet
           # box inward can otherwise push it into the next drawer.
           # Boxes must pass through the clear frame opening when pulled forward,
           # including the bottom/top and mixed-section horizontal frame rails.
-          box_cavity_bottom = face_frame ? [cavity_bottom, section_index.zero? ? door_bottom : lower+fw/2].max : cavity_bottom
-          box_cavity_top = face_frame ? [cavity_top, section_index==sections.length-1 ? door_top : upper-fw/2].min : cavity_top
           box_lower = [z_front, box_cavity_bottom].max + lower_clearance
           box_upper = [z_front + cell, box_cavity_top].min - upper_clearance
           dbh = box_upper - box_lower
@@ -992,23 +1030,7 @@ module KeroCabinet
             add.call("#{tag} back rail", 'Drawer box', dbx+dt, dby+dbd-dt, dbz+bottom_t, dbw-2*dt, dt, dbh-bottom_t)
             overhang = c['wood_bottom_overhang']
             add.call("#{tag} bottom", 'Drawer box', dbx-overhang, dby, dbz, dbw+2*overhang, dbd, bottom_t)
-            # Horizontal ledges use the selected thin sheet stock. Face-frame
-            # setbacks widen the ledge back to the actual supporting case wall.
-            runner_right = runner_left + runner_width
-            rail_left_end = runner_left + c['wood_runner_width']
-            rail_right_start = runner_right - c['wood_runner_width']
-            if rail_left_end >= rail_right_start
-              raise ArgumentError, "#{section_name}: wood runners overlap. Reduce runner width or increase bay width."
-            end
-            rail_y = [fd,dby].max
-            rail_depth = dby+dbd-rail_y
-            raise ArgumentError, "#{section_name}: wood runner depth is too short." if rail_depth < 100
-            rail_z = dbz-c['wood_runner_thickness']
-            # Fixed parts deliberately have no drawer assembly prefix.
-            add.call("#{section_name} fixed wood runner #{j+1} left", 'Wood runner', cavity_left, rail_y, rail_z,
-                     rail_left_end-cavity_left, rail_depth, c['wood_runner_thickness'])
-            add.call("#{section_name} fixed wood runner #{j+1} right", 'Wood runner', rail_right_start, rail_y, rail_z,
-                     cavity_right-rail_right_start, rail_depth, c['wood_runner_thickness'])
+            wood_slots << [dbz,dbz+bottom_t+c['wood_channel_clearance']]
             inside_y = dby
             inside_depth = dbd-dt
           else
@@ -1028,6 +1050,12 @@ module KeroCabinet
           rescue ArgumentError => e
             raise ArgumentError, "#{tag} organizer: #{e.message}"
           end
+        end
+        if c['drawer_slide'] == 'wood_runner'
+          guide_y = [fd,front_y+ft].max
+          guide_depth = rear_inside-c['drawer_rear_gap']-guide_y
+          generate_wood_guides(add,c,section_name,cavity_left,cavity_right,runner_left,runner_left+runner_width,
+                               box_cavity_bottom,box_cavity_top,wood_slots,guide_y,guide_depth)
         end
       when 'open'
         section['shelves'].times do |j|
@@ -1688,7 +1716,7 @@ module KeroCabinet
       </style>
       </head>
       <body>
-      <header class="editor-header"><div><h1>Kero Cabinet</h1><p>Design your cabinet. Fine-tune only what you need.</p></div><span class="version-tag">v0.23.0 &middot; mm</span></header>
+      <header class="editor-header"><div><h1>Kero Cabinet</h1><p>Design your cabinet. Fine-tune only what you need.</p></div><span class="version-tag">v0.23.1 &middot; mm</span></header>
       <p id="linked-notice" class="linked-notice" hidden></p>
       <nav class="editor-tabs" role="tablist" aria-label="Cabinet settings">
         <button id="tab-size" type="button" role="tab" data-tab="size" aria-controls="panel-size" aria-selected="true" onclick="showTab('size')">Size &amp; fronts</button>
@@ -1775,11 +1803,12 @@ module KeroCabinet
           <div style="margin-bottom:12px"><label for="drawer_rear_gap">Wood / side-mount rear clearance (mm)</label><input id="drawer_rear_gap" type="number" min="3" max="50" step="1"></div>
           <details class="help-details"><summary>How this works</summary><p class="hint">Auto chooses the longest supported TANDEM length that fits. This reference supports up to 533 mm, so deeper cabinets can retain unused rear space. Saved manual lengths stay fixed; select Auto to recalculate.</p></details>
           <details id="wood-runner-fields" class="advanced" hidden><summary>Wood runner settings</summary><div class="grid two">
-            <div><label for="wood_runner_thickness">Runner sheet thickness (mm)</label><input id="wood_runner_thickness" type="number" min="3" max="18" step="0.5"></div>
-            <div><label for="wood_runner_width">Support width past opening (mm)</label><input id="wood_runner_width" type="number" min="10" max="60" step="1"></div>
+            <div><label for="wood_runner_thickness">Vertical guide thickness (mm)</label><input id="wood_runner_thickness" type="number" min="3" max="18" step="0.5"></div>
+            <div><label for="wood_runner_width">Minimum guide segment height (mm)</label><input id="wood_runner_width" type="number" min="10" max="60" step="1"></div>
             <div><label for="wood_bottom_overhang">Bottom overhang per side (mm)</label><input id="wood_bottom_overhang" type="number" min="3" max="30" step="0.5"></div>
             <div><label for="wood_side_gap">Bottom side clearance (mm)</label><input id="wood_side_gap" type="number" min="0.5" max="3" step="0.5"></div>
-          </div><p class="hint">Horizontal sheet ledges stay fixed to the case walls. Frame setbacks widen them back to the walls. The bottom rests on the ledges and fits through the clear opening. Fit a test drawer to actual stock and provide mounting and removable travel stops separately.</p></details>
+            <div><label for="wood_channel_clearance">Extra channel height (mm)</label><input id="wood_channel_clearance" type="number" min="1" max="2" step="0.5"></div>
+          </div><p class="hint">Vertical sheet pieces on both walls leave a channel for each projecting bottom. Channel height = bottom thickness + extra height (12 + 2 = 14 mm by default). Frame setbacks receive separate backing stock. Fit a sample to actual sheet thickness; mounting and removable stops are separate.</p></details>
           <p id="hardware_hint" class="hint"></p>
           <div class="grid two">
             <div><label for="drawer_thickness">Drawer box thickness (mm)</label><input id="drawer_thickness" type="number" min="6" max="30"></div>
@@ -1833,7 +1862,7 @@ module KeroCabinet
         function updateAccess(){const enabled=document.getElementById('double_sided').checked;document.getElementById('double-options').hidden=!enabled;document.getElementById('front_depth_share').disabled=!enabled;document.getElementById('layout_face').disabled=!enabled;document.getElementById('back_construction').disabled=enabled;document.getElementById('back').disabled=enabled;if(!enabled){document.getElementById('layout_face').value='front';switchLayoutFace('front');}updateConstruction();}
         function organizerKey(i,s,j){return (activeFace==='rear'?'rear:':'')+`${i}:${s}:${j}`;}
 
-        const ids = ['name','width','height','depth','panel','back','front','toe','gap','style','frame_width','frame_depth','timber_height','timber_thickness','top_construction','bottom_construction','back_construction','rail_width','drawer_thickness','drawer_bottom','drawer_slide','wood_runner_thickness','wood_runner_width','wood_bottom_overhang','wood_side_gap','undermount_length','drawer_rear_gap','drawer_height_mode','drawer_height_limit','worktop_thickness','worktop_material','worktop_front_overhang','worktop_rear_overhang','worktop_left_overhang','worktop_right_overhang','base_type','caster_height','caster_diameter','caster_inset'];
+        const ids = ['name','width','height','depth','panel','back','front','toe','gap','style','frame_width','frame_depth','timber_height','timber_thickness','top_construction','bottom_construction','back_construction','rail_width','drawer_thickness','drawer_bottom','drawer_slide','wood_runner_thickness','wood_runner_width','wood_channel_clearance','wood_bottom_overhang','wood_side_gap','undermount_length','drawer_rear_gap','drawer_height_mode','drawer_height_limit','worktop_thickness','worktop_material','worktop_front_overhang','worktop_rear_overhang','worktop_left_overhang','worktop_right_overhang','base_type','caster_height','caster_diameter','caster_inset'];
         for (const id of ids) document.getElementById(id).value = initial[id];
         document.getElementById('frame').checked = !!initial.frame;
         document.getElementById('toe_frame').checked = !!initial.toe_frame;
@@ -1854,10 +1883,10 @@ module KeroCabinet
           const under=document.getElementById('drawer_slide').value==='undermount_563h';
           const wood=document.getElementById('drawer_slide').value==='wood_runner';
           document.getElementById('wood-runner-fields').hidden=!wood;
-          for(const id of ['wood_runner_thickness','wood_runner_width','wood_bottom_overhang','wood_side_gap']) document.getElementById(id).disabled=!wood;
+          for(const id of ['wood_runner_thickness','wood_runner_width','wood_channel_clearance','wood_bottom_overhang','wood_side_gap']) document.getElementById(id).disabled=!wood;
           document.getElementById('undermount_length').disabled=!under;
           document.getElementById('drawer_rear_gap').disabled=under;
-          document.getElementById('hardware_hint').textContent=wood?'No metal slides. The visible front is the structural front wall; no duplicate front rail is created. The widened bottom rests on fixed sheet ledges. Bottom stock must be at least 6 mm. This is a removable partial-extension drawer; stops, anti-tip retainers and fasteners are not generated.':under?'TANDEM reference: 12-16 mm sides; inside width = opening minus 42 mm; 13 mm recessed bottom; 14 mm below and 6 mm above the box. Front/back members are raised to leave the underside open. Hook holes, exact rear notches, locking devices and hardware models are not generated; prepare them using the manufacturer template.':'Side-mount height and side-space references. Kero Cabinet reserves 4 mm above and below the box. Check actual length, width limits, mounting and holes against the hardware datasheet.';
+          document.getElementById('hardware_hint').textContent=wood?'No metal slides. The visible front is the structural front wall; no duplicate front rail is created. The widened bottom slides in slots between vertical sheet guides. A 12 mm bottom gets a 14 mm channel at the default 2 mm extra height. Bottom stock must be at least 6 mm. This is a removable partial-extension drawer; stops, anti-tip retainers and fasteners are not generated.':under?'TANDEM reference: 12-16 mm sides; inside width = opening minus 42 mm; 13 mm recessed bottom; 14 mm below and 6 mm above the box. Front/back members are raised to leave the underside open. Hook holes, exact rear notches, locking devices and hardware models are not generated; prepare them using the manufacturer template.':'Side-mount height and side-space references. Kero Cabinet reserves 4 mm above and below the box. Check actual length, width limits, mounting and holes against the hardware datasheet.';
         }
         function updateToeKick(){
           const mode=document.getElementById('base_type').value;

@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.23.1
+
+- Replace horizontal wood ledges with 6 mm vertical guide segments forming channels for the projecting drawer bottom.
+- Make channel height follow drawer bottom thickness plus configurable 1-2 mm clearance, default 2 mm (12 mm bottom -> 14 mm channel).
+- Fill face-frame setbacks with separately counted backing stock; keep guide segments fixed during opening.
+- Reuse the former support-width setting as minimum vertical segment height and validate segment spacing, side-wall clearance and bottom bearing.
+- Preserve the single structural front and include guide/backing blanks in cut lists and sheet estimates. Existing wood-runner cabinets adopt this geometry when regenerated or explicitly migrated.
+
+
 ## 0.23.0
 
 - Add optional wood runners using 6 mm horizontal sheet ledges by default, with adjustable support width, bottom overhang and side clearance.

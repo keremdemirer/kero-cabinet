@@ -84,9 +84,9 @@ class NativeCutlistTest < Minitest::Test
     KeroCabinet.generate_parts(generated,c,@model)
     rows=report([wrap(generated.instances)])
     assert_equal generated.instances.length,rows.sum { |r| r[:quantity] }
-    runners=rows.select { |row| row[:names].any? { |name| name.include?('fixed wood runner') } }
-    assert_equal 4,runners.sum { |row| row[:quantity] }
-    runners.each { |row| assert_equal [6,20],row.values_at(:thickness,:width) }
+    runners=rows.select { |row| row[:names].any? { |name| name.match?(/fixed wood guide \d/) } }
+    assert_equal 6,runners.sum { |row| row[:quantity] }
+    runners.each { |row| assert_equal 6,row[:thickness];assert_operator row[:width],:>=,20 }
     names=rows.flat_map { |row| row[:names] }
     assert_equal 2,names.count { |name| name.include?('drawer front') }
     refute names.any? { |name| name.match?(/drawer \d+ front rail/) }

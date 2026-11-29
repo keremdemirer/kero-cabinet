@@ -3,7 +3,7 @@
 ![Kero Cabinet: parametric cabinet design, cut lists, sheet layouts and material costs](docs/assets/kero-cabinet-banner.svg)
 
 [![CI](https://github.com/keremdemirer/kero-cabinet/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/keremdemirer/kero-cabinet/actions/workflows/ci.yml)
-![Version](https://img.shields.io/badge/version-0.23.0-355e49)
+![Version](https://img.shields.io/badge/version-0.23.1-355e49)
 ![Platform](https://img.shields.io/badge/platform-SketchUp_Desktop-526879)
 
 **Build configurable cabinets in SketchUp, generate cut lists, plan sheet layouts and estimate sheet material costs.**
@@ -26,7 +26,7 @@ All design dimensions use millimetres. Overall height includes the selected base
 ## Install in SketchUp
 
 1. Open [GitHub Actions](https://github.com/keremdemirer/kero-cabinet/actions/workflows/ci.yml) and select a successful run for **main**. A GitHub sign-in is required to download workflow artifacts.
-2. Under **Artifacts**, download **kero-cabinet-rbz** and extract the ZIP to get `Kero_Cabinet_v0.23.0.rbz`. Artifact downloads may expire; if none is available, [build the RBZ from source](docs/DEVELOPMENT.md). GitHub's **Download ZIP** contains source, not an installable extension.
+2. Under **Artifacts**, download **kero-cabinet-rbz** and extract the ZIP to get `Kero_Cabinet_v0.23.1.rbz`. Artifact downloads may expire; if none is available, [build the RBZ from source](docs/DEVELOPMENT.md). GitHub's **Download ZIP** contains source, not an installable extension.
 3. In SketchUp Desktop, choose **Extensions > Extension Manager > Install Extension** and select the RBZ. Restart SketchUp after the first installation.
 4. Open **Extensions > Kero Cabinet > Create new cabinet...**.
 
@@ -57,10 +57,12 @@ The packing heuristic does not guarantee the minimum possible sheet count. Layou
 ## Drawers without metal slides
 
 Choose **Build > Drawer sliding system > Wood runners - single-front drawer**.
-Fixed ledges use 6 mm sheet stock by default. The drawer bottom extends 10 mm
+Fixed vertical guide pieces use 6 mm sheet stock by default. Channels between
+them are bottom thickness plus an adjustable 1-2 mm; a 12 mm bottom defaults to a
+14 mm channel. The drawer bottom extends 10 mm
 past each side wall, with 1 mm clearance per side at the clear opening. The
 visible front is also the structural front wall, so there is no second box front.
-The bottom sits underneath the side/back walls. Runner dimensions and fit are
+The bottom sits underneath the side/back walls. Guide dimensions and fit are
 adjustable; wood parts are included in cut lists, sheet layouts and material costs.
 See [wood runner construction](docs/USER_GUIDE.md#wood-runners-and-single-front-drawers)
 for defaults, mounting assumptions and partial-extension limits.
@@ -79,7 +81,7 @@ for defaults, mounting assumptions and partial-extension limits.
 
 ## Compatibility and project status
 
-**Early development, currently v0.23.0.** The project is used with SketchUp Desktop 2025. Other SketchUp versions are not confirmed. It requires the desktop Ruby extension environment; SketchUp for Web cannot run this RBZ.
+**Early development, currently v0.23.1.** The project is used with SketchUp Desktop 2025. Other SketchUp versions are not confirmed. It requires the desktop Ruby extension environment; SketchUp for Web cannot run this RBZ.
 
 Automated checks cover geometry, editor behavior, updates and reports using mock SketchUp APIs. They are not a complete native SketchUp integration suite. Third-party **CutList v4.1.12** measurement/classification has separate mock-based checks; **OpenCutList** compatibility has not been validated.
 

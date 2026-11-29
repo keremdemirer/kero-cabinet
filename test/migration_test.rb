@@ -79,7 +79,7 @@ class MigrationTest < Minitest::Test
     KeroCabinet.migrate_all(@model)
     assert_equal before,pose(first)
     parts=first.definition.entities.instances
-    assert_equal 8,parts.count { |part| part.name.include?('fixed wood runner') }
+    assert_equal 10,parts.count { |part| part.name.match?(/fixed wood guide \d/) }
     refute parts.any? { |part| part.name.match?(/drawer \d+ front rail/) }
     assert_equal 'wood_runner',JSON.parse(KeroCabinet.cabinet_config_raw(first))['drawer_slide']
   end

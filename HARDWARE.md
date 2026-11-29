@@ -51,8 +51,10 @@ production drawer or certified hardware compatibility check.
 ## Wood runners (no metal slides)
 
 The optional **Wood runners - single-front drawer** system is custom sheet-stock
-construction, not a manufacturer hardware profile. Two fixed horizontal ledges
-(default 6 mm thick) carry a projecting drawer bottom. The visible front is the
+construction, not a manufacturer hardware profile. Fixed vertical sheet pieces
+(default 6 mm thick) form channels for the projecting drawer bottom. Channel
+height follows bottom thickness plus 1-2 mm (default 2 mm). Face-frame setbacks
+receive separate backing pieces. The visible front is the
 only structural front wall. Drawer bottom stock must be at least 6 mm; width,
 clearances and support dimensions are configurable. No load rating, mounting
 fasteners, travel stops or anti-tip retainers are generated. See the

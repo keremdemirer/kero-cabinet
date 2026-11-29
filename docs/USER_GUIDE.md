@@ -4,7 +4,7 @@
 
 **A parametric cabinet builder for SketchUp.** Enter dimensions and a bay layout to create an editable cabinet component.
 
-Version: **v0.23.0 (early development)**. The original project reports use in SketchUp 2025. Automated tests use a mock SketchUp API; they are not runtime integration tests.
+Version: **v0.23.1 (early development)**. The original project reports use in SketchUp 2025. Automated tests use a mock SketchUp API; they are not runtime integration tests.
 
 ## Features
 
@@ -26,14 +26,14 @@ For external output, the project targets **CutList v4.1.12** for the current wor
 
 1. Download the RBZ from the `kero-cabinet-rbz` artifact of a successful GitHub Actions run, or build it locally.
 2. In SketchUp, open **Extensions > Extension Manager > Install Extension**.
-3. Select `Kero_Cabinet_v0.23.0.rbz` and restart SketchUp.
+3. Select `Kero_Cabinet_v0.23.1.rbz` and restart SketchUp.
 4. Choose **Extensions > Kero Cabinet > Create new cabinet...**.
 
 To edit a cabinet, select its component and choose **Kero Cabinet | Edit parameters** from the context menu, or **Edit selected cabinet...** from the extension menu.
 
 ## Updates from GitHub
 
-Install v0.23.0 once using the RBZ. Future releases can be installed from
+Install v0.23.1 once using the RBZ. Future releases can be installed from
 **Extensions > Kero Cabinet > Check for updates...**, without downloading or
 installing another RBZ manually. The plugin reloads automatically after an update. Apply or cancel any open cabinet
 editor changes before starting: editors close during reload. The model is not
@@ -293,14 +293,31 @@ is opening width minus twice clearance. **Drawer bottom thickness** must be at
 least 6 mm in this system; it remains independent of runner stock and defaults to
 the existing 12 mm. Load capacity is not calculated.
 
-Two horizontal sheet ledges per drawer remain fixed to the case/divider walls.
-Default **Runner sheet thickness** is 6 mm and **Support width past opening** is
-20 mm. With a face frame the ledges extend back to the actual case walls, so the
-cut blank can be wider than 20 mm. The bottom rests directly on their upper faces;
-there is 1 mm below each ledge to the available lower boundary and 4 mm above the
-box. Height-limited boxes stay on their supports. Rear clearance uses the shared
-**Wood / side-mount rear clearance** setting (default 10 mm). Ledges stop at the
-box rear and start behind the front/frame. No grooves are cut into the case.
+Vertical guide pieces are mounted flat against the side/divider walls, with
+**Vertical guide thickness** defaulting to 6 mm. They cover the height of the
+drawer section, split into separate blanks above/below each projecting bottom.
+Each channel height is **Drawer bottom thickness + Extra channel height**.
+The extra height defaults to 2 mm and can be set from 1 to 2 mm: a 12 mm bottom
+therefore receives a 14 mm channel by default, or 13 mm with 1 mm extra.
+The bottom rests on the lower piece; all extra height is above the bottom.
+
+**Minimum guide segment height** defaults to 20 mm. This setting uses the saved
+`wood_runner_width` key from v0.23.0 but now means vertical height, not horizontal
+projection. Pieces must meet this minimum below the first channel, between
+channels and above the last. Insufficient spacing is rejected. Drawer walls
+must clear the inner guide faces by at least 1 mm, so bottom overhang plus side
+clearance must exceed guide thickness by at least 1 mm. Guide thickness minus
+side clearance must leave at least 2 mm of bottom bearing (default 5 mm).
+
+With a face frame, guides align to the narrower clear opening. Separate full-depth
+backing pieces fill any distance to the case walls, keeping guides attached to
+solid backing instead of floating inward. Their exact setback thickness is
+reported as separate sheet stock; choose suitable stock or laminated packing
+when fabricating. Without a setback they are omitted. Guides and backing stop
+behind the front/frame and use the shared **Wood / side-mount rear clearance**
+(default 10 mm). The drawer walls sit on the bottom, not in the guide channels.
+Height-limited boxes stay on the lower guide edge. There is 4 mm above the box.
+No grooves are cut into the case itself.
 
 **Wood runner settings** is expandable and only appears with this system.
 Defaults are starting dimensions for fitting, not measured manufacturing
@@ -312,9 +329,9 @@ partial-extension design, without soft close or a rated commercial runner stroke
 Interior view opens these drawers to 45% of box depth as a visual preview; this
 percentage is not a physical travel stop or a load rating.
 
-Supports are named **fixed wood runner** and remain still when opening drawers.
+Supports are named **fixed wood guide** and remain still when opening drawers.
 They use ordinary sheet stock/material, so the native cut list, sheet layout and
-pricing include both supports per drawer and the widened bottom. Cut lists count
+pricing include the vertical guide segments, frame backing and widened bottom. Cut lists count
 one front per drawer. Organizers use the actual inside width and the deeper
 single-front interior. Mixed sections, linked copies, model migration and both
 faces of a double-sided cabinet use the same construction. Existing cabinets

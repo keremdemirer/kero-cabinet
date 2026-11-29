@@ -133,14 +133,16 @@ console.log('Bay Up/Down reorders complete layouts and preserves the other face.
 // Wood runners expose their own settings and retain them across system changes.
 elements.drawer_slide.value='wood_runner';context.updateDrawerHardware();
 assert(!elements['wood-runner-fields'].hidden);assert(elements.undermount_length.disabled);
-assert(!elements.drawer_rear_gap.disabled);assert(!elements.wood_runner_thickness.disabled);
+assert(!elements.drawer_rear_gap.disabled);assert(!elements.wood_channel_clearance.disabled);
+assert(elements.hardware_hint.textContent.includes('14 mm channel'));assert(!elements.wood_runner_thickness.disabled);
 assert(elements.hardware_hint.textContent.includes('structural front wall'));
 elements.wood_runner_thickness.value='6';elements.wood_bottom_overhang.value='12';
 context.submitConfig();assert.equal(submitted.drawer_slide,'wood_runner');
-assert.equal(submitted.wood_runner_thickness,6);assert.equal(submitted.wood_bottom_overhang,12);
+assert.equal(submitted.wood_channel_clearance,2);assert.equal(submitted.wood_runner_thickness,6);assert.equal(submitted.wood_bottom_overhang,12);
 elements.drawer_slide.value='side_48';context.updateDrawerHardware();assert(elements['wood-runner-fields'].hidden);
 assert(elements.wood_runner_thickness.disabled);context.submitConfig();assert.equal(submitted.wood_bottom_overhang,12);
 elements.drawer_slide.value='wood_runner';context.updateDrawerHardware();
+elements.wood_channel_clearance.value='1';context.submitConfig();assert.equal(submitted.wood_channel_clearance,1);
 elements.wood_side_gap.value='0';submitted=null;context.submitConfig();assert.equal(submitted,null);
 assert.equal(focused,'wood_side_gap');assert(!elements['panel-build'].hidden);
 console.log('Wood runner fields, one-front explanation, serialization, retained settings and validation passed.');
