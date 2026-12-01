@@ -14,6 +14,35 @@ class SheetPriceTest < Minitest::Test
     @key=KeroCabinet.sheet_price_profile('18 mm Sheet',18)
     @other=KeroCabinet.sheet_price_profile('18 mm Plywood Sheet',18)
   end
+  def test_mdf_worktop_and_case_use_one_price_and_pack_together
+    rows=[{material:'18 mm Sheet',thickness:18,width:500,length:1000,quantity:1,names:['Side']},
+      {material:'18 mm MDF Worktop Sheet',thickness:18,width:500,length:1000,quantity:1,names:['Worktop']}]
+    assert_equal 1,KeroCabinet.sheet_price_groups(rows).length
+    settings=KeroCabinet.validate_sheet_settings(@settings.merge('prices'=>{@key=>'2850'}))
+    plan=KeroCabinet.sheet_layout(rows,settings)
+    assert_equal 1,plan[:groups].length
+    assert_equal 1,plan[:groups][0][:sheets].length
+    assert_equal 2,plan[:groups][0][:sheets][0][:pieces].length
+    assert_equal 285000,KeroCabinet.sheet_group_cost(plan,plan[:groups][0])[:total_cents]
+    html=KeroCabinet.sheet_layout_html(plan)
+    assert_includes html,'Sheet 1 - 18 mm - 2 pieces'
+    assert_equal [1,2],plan[:groups][0][:sheets][0][:pieces].map { |piece| piece[:row] }.sort
+    custom=rows+[rows[1].merge(material:'18 mm Plywood Worktop Sheet')]
+    assert_equal 2,KeroCabinet.sheet_price_groups(custom).length
+  end
+
+  def test_legacy_worktop_rates_are_reused_with_generic_sheet_rate_taking_priority
+    generic=KeroCabinet.sheet_price_catalog_key('18 mm Sheet',18,@settings)
+    parts=JSON.parse(generic);parts[0]='18 mm MDF Worktop Sheet';legacy=JSON.generate(parts)
+    KeroCabinet.write_sheet_record('sheet_prices_v2',{legacy=>'2850.00'})
+    assert_equal '2850.00',KeroCabinet.read_sheet_price_catalog[generic]
+    KeroCabinet.write_sheet_record('sheet_prices_v2',{generic=>'3000.00',legacy=>'2850.00'})
+    assert_equal '3000.00',KeroCabinet.read_sheet_price_catalog[generic]
+    old_profile=JSON.generate(['18 mm MDF Worktop Sheet','18'])
+    normalized=KeroCabinet.validate_sheet_settings(@settings.merge('prices'=>{@key=>'3000',old_profile=>'2850'}))
+    assert_equal({@key=>'3000.00'},normalized['prices'])
+  end
+
   def test_decimal_prices_are_exact_and_invalid_values_are_rejected
     assert_equal 125075,KeroCabinet.sheet_price_cents('1250,75')
     assert_equal 10,KeroCabinet.sheet_price_cents('0.1')

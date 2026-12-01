@@ -19,10 +19,23 @@ class WorktopTest < Minitest::Test
     g = KeroCabinet.worktop_geometry(c)
     g[:origin].zip([-10,-20,850]).each { |a,b| assert_in_delta b,a,0.001 }
     g[:size].zip([2420,820,30]).each { |a,b| assert_in_delta b,a,0.001 }
-    assert_equal '30 mm MDF Worktop Sheet', g[:stock][:name]
+    assert_equal '30 mm Sheet', g[:stock][:name]
     assert_match(/sheet/i, g[:stock][:name])
   end
 
+  def test_mdf_worktop_reuses_same_thickness_case_stock_definition
+    model=MockModel.new
+    Sketchup.active_model=model
+    entities=MockEntities.new
+    c=KeroCabinet.validate_config(KeroCabinet.clone_defaults)
+    side=KeroCabinet.box(entities,'Side',KeroCabinet.part_stock('Side','Case',c),0,0,0,18,500,800,{})
+    geometry=KeroCabinet.worktop_geometry(KeroCabinet.validate_worktop(settings.merge('thickness'=>18)))
+    top=KeroCabinet.box(entities,'Bench top',geometry[:stock],*geometry[:origin],*geometry[:size],{})
+    assert_same side.definition,top.definition
+    assert_equal '18 mm Sheet',top.material.name
+    custom=KeroCabinet.worktop_geometry(KeroCabinet.validate_worktop(settings.merge('material'=>'Plywood','thickness'=>18)))
+    assert_equal '18 mm Plywood Worktop Sheet',custom[:stock][:name]
+  end
   def test_mixed_heights_gaps_overlaps_and_rotations_rejected
     assert_raises(ArgumentError) { KeroCabinet.worktop_footprint([]) }
     assert_raises(ArgumentError) { KeroCabinet.worktop_footprint([cabinet(0,1200), cabinet(1200,1200,750)]) }
@@ -42,7 +55,7 @@ class WorktopTest < Minitest::Test
     first = KeroCabinet.box(entities, 'Bench top', g[:stock], *g[:origin], *g[:size], {})
     second = KeroCabinet.box(entities, 'Second top', g[:stock], 0,0,0,1200,800,30, {})
     assert_same first.definition, second.definition
-    assert_equal '30 mm MDF Worktop Sheet', first.material.name
+    assert_equal '30 mm Sheet', first.material.name
     min,max = first.bounds_mm
     assert_in_delta 30, max[2]-min[2], 0.001
     assert_in_delta 2420, max[0]-min[0], 0.001
@@ -67,7 +80,7 @@ class WorktopTest < Minitest::Test
       assert_in_delta c['depth']+20, high[1]-low[1], 0.001
       assert_in_delta c['height']-30, low[2], 0.001
       assert_in_delta c['height'], high[2], 0.001
-      assert_equal '30 mm MDF Worktop Sheet', top.material.name
+      assert_equal '30 mm Sheet', top.material.name
       c['width'] = 1800
       c['height'] = 950
       next_entities = MockEntities.new

@@ -118,6 +118,17 @@ class NativeCutlistTest < Minitest::Test
     refute names.any? { |name| name.match?(/fixed wood guide 1 /) }
     assert_equal generated.instances.length,rows.sum { |row| row[:quantity] }
   end
+  def test_legacy_mdf_worktop_and_case_share_stock_rows_without_regeneration
+    KeroCabinet.box(@parts,'Cabinet worktop',{name:'18 mm MDF Worktop Sheet',base:[1,1,18],type:'sheet'},0,0,0,500,800,18,{})
+    rows=report(@parts.instances)
+    assert_equal 1,rows.length
+    assert_equal '18 mm Sheet',rows[0][:material]
+    assert_equal 3,rows[0][:quantity]
+    assert_includes rows[0][:names],'Cabinet worktop'
+    assert_includes rows[0][:names],'Left side'
+    KeroCabinet.box(@parts,'Plywood worktop',{name:'18 mm Plywood Worktop Sheet',base:[1,1,18],type:'sheet'},0,0,0,500,800,18,{})
+    assert_equal 2,report(@parts.instances).length
+  end
   def test_html_escaping_and_csv_formulas_and_print_controls
     rows=report(@parts.instances)
     rows[0][:names]=['<img src=x>', '=HYPERLINK("x")']

@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.24.1
+
+- Treat default MDF worktops and generic cabinet sheet stock of equal thickness as the same purchased material, with shared definitions for newly generated parts.
+- Normalize legacy MDF Worktop Sheet names in native cut lists, price fields and sheet layouts without requiring model regeneration. Preserve part identities and keep named custom materials separate.
+- Reuse legacy worktop prices when no generic sheet rate exists; prefer the generic rate when both differ.
+- Add material thickness to every sheet diagram heading, including print/PDF output.
+
+
 ## 0.24.0
 
 - Store sheet prices and setup in a durable per-user JSON file outside the plugin directory instead of relying on SketchUp native preference persistence.

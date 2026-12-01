@@ -79,6 +79,7 @@ class SheetDialogTest < Minitest::Test
       html=File.read(path)
       assert_includes html,'Usage by thickness'
       assert_includes html,'Sheet 1 placement'
+      assert_includes html,'Sheet 1 - 18 mm - 2 pieces'
       assert_includes html,'window.print()'
       refute_includes html,'window.sketchup.'
     end

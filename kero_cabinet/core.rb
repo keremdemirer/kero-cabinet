@@ -1,5 +1,5 @@
 # frozen_string_literal: true
-# Kero Cabinet v0.24.0, SketchUp 2020+; all design inputs use millimetres.
+# Kero Cabinet v0.24.1, SketchUp 2020+; all design inputs use millimetres.
 require 'sketchup.rb'
 require 'json'
 require_relative 'updater'
@@ -9,7 +9,7 @@ module KeroCabinet
 
   %i[DICT VERSION DEFAULT DRAWER_SLIDES].each { |name| remove_const(name) if const_defined?(name, false) }
   DICT = 'kero_cabinet'.freeze
-  VERSION = '0.24.0'.freeze
+  VERSION = '0.24.1'.freeze
 
   DEFAULT = {
     'name' => 'Parametric Cabinet',
@@ -589,6 +589,25 @@ module KeroCabinet
 
   def stock_number(value)
     value.to_f.round(4).to_s.sub(/\.0+\z/, '')
+  end
+
+  # Generic cabinet sheet stock is the same MDF used by default worktops.
+  # Worktop is a part role, not a different purchasable material. Named custom
+  # worktop materials (Plywood, Oak, etc.) remain distinct.
+  def sheet_stock_name(material)
+    match=material.to_s.match(/\A([0-9]+(?:\.[0-9]+)?) mm (?:MDF Worktop )?Sheet\z/i)
+    match ? "#{stock_number(match[1])} mm Sheet" : material
+  end
+
+  def canonical_sheet_price_key(key)
+    parts=JSON.parse(key)
+    return key unless parts.is_a?(Array) && [2,5].include?(parts.length) && parts[0].is_a?(String)
+    material=sheet_stock_name(parts[0])
+    return key if material==parts[0]
+    parts[0]=material
+    JSON.generate(parts)
+  rescue JSON::ParserError,TypeError
+    key
   end
 
   def part_stock(name, role, c)
@@ -1295,7 +1314,7 @@ module KeroCabinet
   def worktop_geometry(c)
     { origin: [c['x']-c['left_overhang'], c['y']-c['front_overhang'], c['z']],
       size: [c['width']+c['left_overhang']+c['right_overhang'], c['depth']+c['front_overhang']+c['rear_overhang'], c['thickness']],
-      stock: { name: "#{stock_number(c['thickness'])} mm #{c['material']} Worktop Sheet", base: [1.0,1.0,c['thickness']], type: 'sheet' } }
+      stock: { name: sheet_stock_name("#{stock_number(c['thickness'])} mm #{c['material']} Worktop Sheet"), base: [1.0,1.0,c['thickness']], type: 'sheet' } }
   end
 
   def cabinet_worktop_config(c)
@@ -1761,7 +1780,7 @@ module KeroCabinet
       </style>
       </head>
       <body>
-      <header class="editor-header"><div><h1>Kero Cabinet</h1><p>Design your cabinet. Fine-tune only what you need.</p></div><span class="version-tag">v0.24.0 &middot; mm</span></header>
+      <header class="editor-header"><div><h1>Kero Cabinet</h1><p>Design your cabinet. Fine-tune only what you need.</p></div><span class="version-tag">v0.24.1 &middot; mm</span></header>
       <p id="linked-notice" class="linked-notice" hidden></p>
       <nav class="editor-tabs" role="tablist" aria-label="Cabinet settings">
         <button id="tab-size" type="button" role="tab" data-tab="size" aria-controls="panel-size" aria-selected="true" onclick="showTab('size')">Size &amp; fronts</button>
@@ -1889,7 +1908,7 @@ module KeroCabinet
             <div><label for="worktop_left_overhang">Left overhang (mm)</label><input id="worktop_left_overhang" type="number" min="0" max="300"></div>
             <div><label for="worktop_right_overhang">Right overhang (mm)</label><input id="worktop_right_overhang" type="number" min="0" max="300"></div>
           </div>
-          <details class="help-details"><summary>How this works</summary><p class="hint">Default: 30 mm MDF, separate Worktop Sheet material. Follows this cabinet when regenerated. Thickness is included in Overall height; the case is shortened accordingly. Overhangs add to outside width/depth. Does not replace the structural top panel or remove manually modeled tops. For neighboring cabinets, leave side overhangs at zero to avoid overlap.</p></details>
+          <details class="help-details"><summary>How this works</summary><p class="hint">Default: 30 mm MDF. MDF worktops share Sheet stock with same-thickness cabinet parts; named custom materials stay separate. Follows this cabinet when regenerated. Thickness is included in Overall height; the case is shortened accordingly. Overhangs add to outside width/depth. Does not replace the structural top panel or remove manually modeled tops. For neighboring cabinets, leave side overhangs at zero to avoid overlap.</p></details>
         </section></div>
       </main>
       <div class="actions"><div class="editor-summary" id="editor-summary" aria-live="polite"></div><div class="action-row"><span class="error" id="error" role="alert"></span><button type="button" onclick="window.sketchup.interior_view()">Interior view...</button><button class="primary" type="button" onclick="submitConfig()">Apply to model</button></div></div>
@@ -2237,6 +2256,7 @@ module KeroCabinet
           end
           thickness, width, length = raw.zip(scales).map { |size, scale| (size*scale*25.4).round(3) }.sort
           raise ArgumentError, "Invalid dimensions for #{name}." unless thickness > 0 && length.finite?
+          material=sheet_stock_name(material)
           key = [material, thickness, width, length]
           row = grouped[key] ||= {material: material, thickness: thickness, width: width, length: length, quantity: 0, names: []}
           row[:quantity] += 1
@@ -2271,17 +2291,17 @@ module KeroCabinet
   end
 
   def sheet_price_profile(material,thickness)
-    JSON.generate([material,stock_number(thickness)])
+    JSON.generate([sheet_stock_name(material),stock_number(thickness)])
   end
 
   def sheet_price_catalog_key(material,thickness,settings)
     dimensions=[settings['width'],settings['length']].sort.map { |v| format('%.3f',v) }
-    JSON.generate([material,stock_number(thickness),*dimensions,settings['currency']])
+    JSON.generate([sheet_stock_name(material),stock_number(thickness),*dimensions,settings['currency']])
   end
 
   def sheet_price_groups(rows)
     rows.select { |row| row[:material].match?(/\bsheet\b/i) }.map do |row|
-      {key:sheet_price_profile(row[:material],row[:thickness]),material:row[:material],thickness:stock_number(row[:thickness])}
+      {key:sheet_price_profile(row[:material],row[:thickness]),material:sheet_stock_name(row[:material]),thickness:stock_number(row[:thickness])}
     end.uniq { |group| group[:key] }.sort_by { |group| [group[:thickness].to_f,group[:material]] }
   end
 
@@ -2361,11 +2381,11 @@ module KeroCabinet
     value=read_sheet_record('sheet_prices_v2','sheet_prices_v1')
     return {} if value.nil?
     raise ArgumentError,'Saved sheet price catalog is invalid.' unless value.is_a?(Hash)
-    value.each_with_object({}) do |(key,price),catalog|
+    value.sort_by { |key,_| canonical_sheet_price_key(key)==key ? 1 : 0 }.each_with_object({}) do |(key,price),catalog|
       next unless key.is_a?(String) && key.length<=500
       begin
         normalized=sheet_price_text(sheet_price_cents(price))
-        catalog[key]=normalized unless normalized.nil?
+        catalog[canonical_sheet_price_key(key)]=normalized unless normalized.nil?
       rescue ArgumentError
         next
       end
@@ -2445,9 +2465,9 @@ module KeroCabinet
     raise ArgumentError,'Choose TRY, EUR or USD for sheet prices.' unless %w[TRY EUR USD].include?(settings['currency'])
     prices=settings['prices']
     raise ArgumentError,'Invalid sheet price list.' unless prices.is_a?(Hash) && prices.length<=1000
-    settings['prices']=prices.each_with_object({}) do |(key,value),normalized|
+    settings['prices']=prices.sort_by { |key,_| canonical_sheet_price_key(key)==key ? 1 : 0 }.each_with_object({}) do |(key,value),normalized|
       raise ArgumentError,'Invalid sheet price profile.' unless key.is_a?(String) && key.length<=300
-      normalized[key]=sheet_price_text(sheet_price_cents(value))
+      normalized[canonical_sheet_price_key(key)]=sheet_price_text(sheet_price_cents(value))
     end
 
     {'width'=>[100,10000],'length'=>[100,10000],'kerf'=>[0,20],'edge'=>[0,100]}.each do |key,(low,high)|
@@ -2509,7 +2529,7 @@ module KeroCabinet
     sheet_rows=rows.each_with_index.select { |row,_index| row[:material].match?(/\bsheet\b/i) }
     count=sheet_rows.sum { |row,_| row[:quantity] }
     raise ArgumentError,'More than 10000 sheet parts. Generate a selected-object report in smaller batches.' if count>10000
-    groups=sheet_rows.group_by { |row,_| [row[:material],row[:thickness]] }.map do |(material,thickness),entries|
+    groups=sheet_rows.group_by { |row,_| [sheet_stock_name(row[:material]),row[:thickness]] }.map do |(material,thickness),entries|
       pieces=entries.flat_map do |row,index|
         Array.new(row[:quantity]) { |copy| {id:"#{index+1}.#{copy+1}",row:index+1,w:row[:width],h:row[:length]} }
       end
@@ -2575,7 +2595,7 @@ module KeroCabinet
       end
       group[:sheets].each_with_index do |sheet,index|
         w,h=settings['width'],settings['length']
-        html << "<div class=\"sheet-plan\"><h4>Sheet #{index+1} - #{sheet[:pieces].length} pieces</h4><svg viewBox=\"-5 -5 #{w+10} #{h+10}\" role=\"img\" aria-label=\"Sheet #{index+1} placement\"><rect width=\"#{w}\" height=\"#{h}\" fill=\"#eee9df\" stroke=\"#444\" stroke-width=\"2\"/><rect x=\"#{settings['edge']}\" y=\"#{settings['edge']}\" width=\"#{w-2*settings['edge']}\" height=\"#{h-2*settings['edge']}\" fill=\"none\" stroke=\"#aaa\" stroke-dasharray=\"8 8\"/>"
+        html << "<div class=\"sheet-plan\"><h4>Sheet #{index+1} - #{cutlist_number(group[:thickness])} mm - #{sheet[:pieces].length} pieces</h4><svg viewBox=\"-5 -5 #{w+10} #{h+10}\" role=\"img\" aria-label=\"Sheet #{index+1} placement\"><rect width=\"#{w}\" height=\"#{h}\" fill=\"#eee9df\" stroke=\"#444\" stroke-width=\"2\"/><rect x=\"#{settings['edge']}\" y=\"#{settings['edge']}\" width=\"#{w-2*settings['edge']}\" height=\"#{h-2*settings['edge']}\" fill=\"none\" stroke=\"#aaa\" stroke-dasharray=\"8 8\"/>"
         sheet[:pieces].each do |piece|
           label="#{piece[:row]}#{piece[:rotated] ? ' R' : ''}"
           font=[[piece[:w],piece[:h]].min*0.4,[w,h].max/65.0].min

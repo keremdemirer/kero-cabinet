@@ -4,7 +4,7 @@
 
 **A parametric cabinet builder for SketchUp.** Enter dimensions and a bay layout to create an editable cabinet component.
 
-Version: **v0.24.0 (early development)**. The original project reports use in SketchUp 2025. Automated tests use a mock SketchUp API; they are not runtime integration tests.
+Version: **v0.24.1 (early development)**. The original project reports use in SketchUp 2025. Automated tests use a mock SketchUp API; they are not runtime integration tests.
 
 ## Features
 
@@ -26,14 +26,14 @@ For external output, the project targets **CutList v4.1.12** for the current wor
 
 1. Download the RBZ from the `kero-cabinet-rbz` artifact of a successful GitHub Actions run, or build it locally.
 2. In SketchUp, open **Extensions > Extension Manager > Install Extension**.
-3. Select `Kero_Cabinet_v0.24.0.rbz` and restart SketchUp.
+3. Select `Kero_Cabinet_v0.24.1.rbz` and restart SketchUp.
 4. Choose **Extensions > Kero Cabinet > Create new cabinet...**.
 
 To edit a cabinet, select its component and choose **Kero Cabinet | Edit parameters** from the context menu, or **Edit selected cabinet...** from the extension menu.
 
 ## Updates from GitHub
 
-Install v0.24.0 once using the RBZ. Future releases can be installed from
+Install v0.24.1 once using the RBZ. Future releases can be installed from
 **Extensions > Kero Cabinet > Check for updates...**, without downloading or
 installing another RBZ manually. The plugin reloads automatically after an update. Apply or cancel any open cabinet
 editor changes before starting: editors close during reload. The model is not
@@ -152,8 +152,8 @@ minus worktop thickness, and the worktop upper face stays at Overall height. Ove
 the structural top panel. Neighboring cabinets should normally keep shared-side
 overhangs at zero to avoid overlapping tops.
 
-Equal material/thickness tops share a separate **30 mm MDF Worktop Sheet** stock
-definition and material. CutList counts their instances with their actual sizes.
+MDF tops share the standard **30 mm Sheet** stock definition and material with
+same-thickness cabinet parts. Worktop is a part role, not separate stock. CutList counts their instances with their actual sizes.
 Disable the checkbox and regenerate to remove the integrated top. Existing
 manually modeled or independent worktops are not automatically removed. The
 shared-worktop command rejects selections already containing integrated tops.
@@ -169,8 +169,9 @@ The worktop spans the complete selected run, including front projections. Set it
 name, independent material name (default **MDF**), thickness (default **30 mm**),
 and front/rear/left/right overhangs (default zero). It sits on the cabinet tops;
 its thickness is additional to the selected run height because this is a separate worktop command. Integrated per-cabinet tops are instead included in Overall height. It is a separate scaled component,
-using a stock/material name such as **30 mm MDF Worktop Sheet**, distinct from
-ordinary **30 mm Sheet** stock and recognized by CutList's default Sheet words.
+using **30 mm Sheet** stock for MDF, shared with same-thickness cabinet parts.
+Custom materials keep names such as **30 mm Plywood Worktop Sheet** and remain
+separate. All these names are recognized by CutList's default Sheet words.
 
 Select the resulting top and choose **Edit selected worktop...** to change these
 settings. Cabinet geometry is unaffected. Existing manually modeled tops are not
@@ -505,6 +506,30 @@ Bay cards now have **Up / Down** buttons. Moving a card changes its left-to-righ
 bay position, carrying its dimensions, contents, mixed sections and organizers.
 On double-sided cabinets this changes only the active Front/Rear layout. The
 first/last unavailable moves are disabled.
+
+## Shared MDF sheet stock and diagram labels
+
+Standard cabinet **18 mm Sheet** and **18 mm MDF Worktop Sheet** represent the
+same purchased stock in this project. From v0.24.1, default MDF worktops of any
+thickness use the same generic Sheet stock as equal-thickness cabinet parts.
+Native cut lists also normalize older MDF Worktop Sheet names immediately, so
+existing models can share packing, sheet counts and pricing without regeneration.
+Different blank sizes remain separate cut-list rows but enter one material packing
+group. Matching blanks combine quantities; their original part names remain listed.
+
+MDF worktop/generic sheet price aliases share one field per thickness, size and
+currency. Existing generic sheet rates take priority if both old rates differ;
+if only the old MDF worktop rate exists, it is reused. Readable saved price keys
+are normalized when loaded and written in canonical form on the next save.
+Named custom worktop stock such as Plywood or Oak remains separate, as do distinct
+thicknesses, sheet sizes and currencies. This rule identifies generic cabinet
+Sheet stock with default MDF; use an explicit custom worktop material for a
+physically different species or finish.
+
+Each diagram heading includes its actual thickness, for example
+**Sheet 1 - 18 mm - 20 pieces**. Print / Save as PDF includes the same heading.
+Regenerating or migrating old objects also consolidates their model stock
+definitions; native reporting already combines their stock identities immediately.
 
 ## Remembered sheet prices
 
