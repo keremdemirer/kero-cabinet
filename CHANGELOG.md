@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.26.7
+
+- Increase modular cases to 9U and 386 mm external height, with nine 40 mm channels and a 9U validated capacity. Preserve 582 x 552 mm footprints and 506 x 506 mm drawer interiors. A two-case stack over 98 mm supports is now 870 mm.
+- Existing 8U layouts preserve drawer sizes and start levels on regeneration; cases grow 40 mm and transforms remain fixed. Reposition stacked modules and tops after migration.
+
+- Standardize all modular drawer guides to 518 x 26 x 12 mm, leaving a 2 mm gap below the top panel. Preserve channel positions and drawer dimensions; native cut lists combine all 18 guides per module into one blank-size row. Existing geometry adopts this when regenerated or explicitly migrated.
+
 ## 0.26.6
 
 - Apply horizontal module-grid sizing to 98 mm sheet toe kicks, with longitudinal supports and non-overlapping transverse ties at module boundaries. Keep support spacing below 600 mm in both directions.

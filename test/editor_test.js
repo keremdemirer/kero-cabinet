@@ -158,19 +158,19 @@ const freeformDraft=JSON.stringify(context.collectConfig().bays);
 elements.design_mode.value='modular';context.updateDesignMode();
 assert(!elements['modular-editor'].hidden);assert(elements['freeform-tabs'].hidden);
 for(const key of ['size','layout','build','base','worktop'])assert(elements['panel-'+key].hidden);
-assert(elements['editor-summary'].textContent.includes('582 W x 552 D x 346 H'));
+assert(elements['editor-summary'].textContent.includes('582 W x 552 D x 386 H'));
 assert(elements['modular-preview'].innerHTML.includes('Levels 7&ndash;8'));
 assert.equal((elements['modular-preview'].innerHTML.match(/class="modular-drawer-block"/g)||[]).length,4);
 assert(elements['modular-preview'].innerHTML.includes('78 mm front'));
 assert(!elements['modular-preview'].innerHTML.includes('2U'));
 assert(elements['modular-preview'].innerHTML.indexOf('Drawer 4')<elements['modular-preview'].innerHTML.indexOf('Drawer 1'));
 context.submitConfig();assert.equal(submitted.design_mode,'modular');assert.equal(submitted.modular_drawers.length,4);
-assert.equal(elements['modular-capacity'].textContent,'8 / 8U used / 0U available');
-assert(elements['modular-add-drawer'].disabled);
+assert.equal(elements['modular-capacity'].textContent,'8 / 9U used / 1U available');
+assert(!elements['modular-add-drawer'].disabled);
 const fullBefore=JSON.stringify(context.collectConfig().modular_drawers);
-context.changeModularDrawer(0,'units','3');assert(elements.error.textContent.includes('9U'));
+context.changeModularDrawer(0,'units','4');assert(elements.error.textContent.includes('10U'));
 assert.equal(JSON.stringify(context.collectConfig().modular_drawers),fullBefore);
-assert(elements['modular-rows'].innerHTML.includes('disabled>3U</option>'));
+assert(elements['modular-rows'].innerHTML.includes('disabled>4U</option>'));
 context.changeModularDrawer(0,'units','1');context.moveModularDrawer(0,1);
 assert.equal(context.collectConfig().modular_drawers[0].start,3);
 assert.equal(context.collectConfig().modular_drawers[1].start,1);
@@ -210,8 +210,9 @@ assert.equal(packed.reduce((sum,row)=>sum+row.units,0),8);
 const occupied=packed.flatMap(row=>Array.from({length:row.units},(_,j)=>row.start+j));
 assert.equal(new Set(occupied).size,8);
 assert.equal(reopened.modularLayoutError(),'');
-assert(elements['modular-add-drawer'].disabled);
-for(const bad of [0,9,1.5,'bad']){const before=JSON.stringify(reopened.collectConfig().modular_drawers);reopened.changeModularDrawer(0,'units',bad);assert.equal(JSON.stringify(reopened.collectConfig().modular_drawers),before);}
+assert(!elements['modular-add-drawer'].disabled);
+reopened.addModularDrawer();assert.equal(reopened.modularUsedUnits(),9);assert(elements['modular-add-drawer'].disabled);
+for(const bad of [0,10,1.5,'bad']){const before=JSON.stringify(reopened.collectConfig().modular_drawers);reopened.changeModularDrawer(0,'units',bad);assert.equal(JSON.stringify(reopened.collectConfig().modular_drawers),before);}
 console.log('8U capacity, rejected edits, resize reflow and 4+2+1+1 layout regression passed.');
 
 // Recover the previously reported overlapping starts when heights total exactly 8U.
@@ -233,7 +234,7 @@ repaired.submitConfig();assert.equal(submitted.modular_columns,2);assert.equal(s
 elements.modular_rows.value='1.5';submitted=null;repaired.submitConfig();assert.equal(submitted,null);
 elements.modular_rows.value='3';elements.modular_part.value='module';repaired.renderModular();
 assert(elements['modular-torsion-grid'].hidden);assert(elements.modular_columns.disabled);
-assert(elements['editor-summary'].textContent.includes('582 W x 552 D x 346 H'));
+assert(elements['editor-summary'].textContent.includes('582 W x 552 D x 386 H'));
 console.log('Horizontal torsion grid dimensions, validation, saved fields and fixed module size passed.');
 
 // Toe kicks share the horizontal grid controls and dimension validation.
@@ -244,3 +245,17 @@ assert(elements['modular-torsion-size'].textContent.includes('toe kick'));
 repaired.submitConfig();assert.equal(submitted.modular_part,'plinth');assert.equal(submitted.modular_rows,3);
 elements.modular_rows.value='0';submitted=null;repaired.submitConfig();assert.equal(submitted,null);
 console.log('Toe kick grid sizing, shared controls and invalid counts passed.');
+
+// A single 9U drawer and nine 1U drawers both fit; a tenth step is rejected.
+const nineInitial=Object.assign({},initial,{design_mode:'modular',modular_part:'module',modular_drawers:[{start:1,units:9}]});
+const nine=vm.createContext({document,window:{sketchup:{submit(raw){submitted=JSON.parse(raw);}}},console});
+vm.runInContext(script.replace(JSON.stringify(initial),JSON.stringify(nineInitial)),nine);
+assert.equal(nine.modularLayoutError(),'');assert.equal(nine.modularUsedUnits(),9);
+assert.equal(elements['modular-capacity'].textContent,'9 / 9U used / 0U available');
+assert(elements['modular-preview'].innerHTML.includes('358 mm front'));
+assert(elements['modular-add-drawer'].disabled);
+nine.changeModularDrawer(0,'units',10);assert.equal(nine.collectConfig().modular_drawers[0].units,9);
+nine.changeModularDrawer(0,'units',1);for(let i=0;i<8;i++)nine.addModularDrawer();
+assert.equal(nine.collectConfig().modular_drawers.length,9);assert.equal(nine.modularLayoutError(),'');
+nine.addModularDrawer();assert.equal(nine.collectConfig().modular_drawers.length,9);
+console.log('9U capacity, full-height drawer, nine 1U drawers and tenth-step rejection passed.');

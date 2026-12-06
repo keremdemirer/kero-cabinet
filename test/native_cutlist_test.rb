@@ -44,8 +44,11 @@ class NativeCutlistTest < Minitest::Test
     end
     rows=report(roots)
     assert_equal [12.0],rows.map { |row| row[:thickness] }.uniq.sort
-    assert_equal 54,rows.sum { |row| row[:quantity] } # 41 module + 4 plinth + 9 torsion parts.
-    assert_equal 54,rows.select { |row| row[:thickness]==12 }.sum { |row| row[:quantity] }
+    assert_equal 56,rows.sum { |row| row[:quantity] } # 43 module + 4 plinth + 9 torsion parts.
+    assert_equal 56,rows.select { |row| row[:thickness]==12 }.sum { |row| row[:quantity] }
+    guides=rows.select { |row| row[:names].include?('Drawer Guide') }
+    assert_equal 1,guides.length
+    assert_equal [12.0,26.0,518.0,18],guides.first.values_at(:thickness,:width,:length,:quantity)
     bottom=rows.find { |row| row[:names].include?('Drawer Bottom') }
     assert_equal [12.0,518.0,554.0,4],bottom.values_at(:thickness,:width,:length,:quantity)
     refute rows.any? { |row| row[:material].include?('Hardware') }
