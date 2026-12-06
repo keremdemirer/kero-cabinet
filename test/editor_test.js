@@ -19,7 +19,7 @@ const panelStarts = ['size','layout','build','base','worktop'].map(key=>[key,cor
 for(const match of core.matchAll(/<(?:input|select|button|div|p|span|section|details)[^>]*\bid="([\w-]+)"[^>]*>/g)){
  const id=match[1],tag=match[0];let value='';
  const panel=panelStarts.filter(([,offset])=>offset<match.index).pop();
- const attrs={};const parent=id==='frame_width'||id==='frame_depth'?{tagName:'DETAILS',open:false,parentElement:null}:null;
+ const attrs={};const parent=id==='frame_width'||id==='frame_depth'?{tagName:'DETAILS',open:false,parentElement:null}:{hidden:false,parentElement:null};
  elements[id]={id,type:attr(tag,'type'),hidden:/\bhidden\b/.test(tag),disabled:false,checked:false,min:attr(tag,'min')||'',max:attr(tag,'max')||'',dataset:{panel:attr(tag,'data-panel'),tab:attr(tag,'data-tab')},parentElement:parent,
   get value(){return value;},set value(v){value=String(v);},setAttribute(key,v){attrs[key]=v;},getAttribute(key){return attrs[key];},
   focus(){focused=id;},blur(){},scrollIntoView(){},closest(selector){if(selector==='[data-panel]'&&panel)return elements['panel-'+panel[0]];if(selector==='[data-tab]'&&this.dataset.tab)return this;return null;},
@@ -148,3 +148,5 @@ assert.equal(focused,'wood_side_gap');assert(!elements['panel-build'].hidden);
 console.log('Wood runner fields, one-front explanation, serialization, retained settings and validation passed.');
 
 elements.wood_side_gap.value='1';elements.wood_runner_thickness.value='9';context.submitConfig();assert.equal(submitted.wood_bottom_overhang,10);assert.equal(submitted.wood_box_clearance,2);
+
+elements.worktop.checked=true;elements.worktop_construction.value='torsion';elements.height.value='900';elements.torsion_height.value='100';context.updateWorktop();assert(elements['worktop-height-summary'].textContent.includes('800 mm'));context.submitConfig();assert.equal(submitted.worktop_construction,'torsion');assert.equal(submitted.torsion_height,100);assert.equal(submitted.torsion_top,18);

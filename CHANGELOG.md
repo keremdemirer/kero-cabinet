@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.25.0
+
+- Add per-cabinet torsion box worktops with separate skin/grid materials and thicknesses, total height and maximum grid spacing.
+- Subtract the full torsion box height from overall cabinet height on both single- and double-sided cabinets.
+- Generate skins, a closed perimeter and non-overlapping butt-jointed grid parts for cut lists and sheet layouts.
+
+
 ## 0.24.1
 
 - Treat default MDF worktops and generic cabinet sheet stock of equal thickness as the same purchased material, with shared definitions for newly generated parts.
