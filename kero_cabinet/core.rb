@@ -1,5 +1,5 @@
 # frozen_string_literal: true
-# Kero Cabinet v0.26.7, SketchUp 2020+; all design inputs use millimetres.
+# Kero Cabinet v0.26.8, SketchUp 2020+; all design inputs use millimetres.
 require 'sketchup.rb'
 require 'json'
 require_relative 'updater'
@@ -9,7 +9,7 @@ module KeroCabinet
 
   %i[DICT VERSION DEFAULT DRAWER_SLIDES].each { |name| remove_const(name) if const_defined?(name, false) }
   DICT = 'kero_cabinet'.freeze
-  VERSION = '0.26.7'.freeze
+  VERSION = '0.26.8'.freeze
 
   DEFAULT = {
     'design_mode' => 'freeform',
@@ -2097,7 +2097,7 @@ module KeroCabinet
       </style>
       </head>
       <body>
-      <header class="editor-header"><div><h1>Kero Cabinet</h1><p>Design your cabinet. Fine-tune only what you need.</p></div><span class="version-tag">v0.26.7 &middot; mm</span></header>
+      <header class="editor-header"><div><h1>Kero Cabinet</h1><p>Design your cabinet. Fine-tune only what you need.</p></div><span class="version-tag">v0.26.8 &middot; mm</span></header>
       <p id="linked-notice" class="linked-notice" hidden></p>
       <section class="section" style="margin:14px 18px"><label for="design_mode">Design mode</label><select id="design_mode" onchange="updateDesignMode()"><option value="freeform">Freeform cabinet</option><option value="modular">Modular system - 12 x 12 Gridfinity standard</option></select></section>
       <nav id="freeform-tabs" class="editor-tabs" role="tablist" aria-label="Cabinet settings">
@@ -2116,7 +2116,7 @@ module KeroCabinet
             <div class="name-field"><label for="modular_part">Create</label><select id="modular_part" onchange="renderModular()"><option value="module">Independent module - 582 W x 552 D x 386 H</option><option value="plinth">Separate sheet toe kick - 98 H</option><option value="casters">Separate caster set - 98 mounting height</option><option value="worktop">Separate torsion box - 98 H</option></select></div>
           </div>
           <p class="hint">Drawer interior: 506 x 506 mm, fitting a 504 x 504 mm (12 x 12) Gridfinity grid with 1 mm edge clearance. Gridfinity profiles and printable baseplates are not generated. One 12 mm sheet thickness for the case, drawers and guides. Frameless, inset, 12 mm wood guides and nine channels at 40 mm pitch. All modules have the same channels, including empty positions. Each object is created separately at the model origin; use Move/Copy to arrange it.</p>
-          <div id="modular-layout"><h3>Drawer positions</h3><p class="hint">Shown like the cabinet: top at the top, bottom at the bottom. Each block is one drawer. Choose only the height in U (1U = 40 mm). Use the up/down arrows to change position or swap neighboring drawers. Changing height arranges drawers from the bottom in their current order. The total cannot exceed 8U. Fronts leave a 2 mm gap. Empty levels stay available for later drawers.</p>
+          <div id="modular-layout"><h3>Drawer positions</h3><p class="hint">Shown like the cabinet: top at the top, bottom at the bottom. Each block is one drawer. Choose only the height in U (1U = 40 mm). Use the up/down arrows to change position or swap neighboring drawers. Changing height arranges drawers from the bottom in their current order. The total cannot exceed 8U. Fronts leave a 2 mm gap. Empty levels stay available for later drawers. Height estimates keep items 2 mm below the box rim; Gridfinity uses 7 mm height units, a 5 mm baseplate and a 3.8 mm stacking lip allowance. Check the actual printed bin/baseplate profile.</p>
             <div id="modular-preview" aria-label="Drawer layout, top to bottom"></div>
             <div id="modular-rows"></div>
             <p id="modular-capacity" class="hint" aria-live="polite"></p>
@@ -2335,6 +2335,16 @@ module KeroCabinet
           }
           return `<div class="hint" style="margin-bottom:5px">Top</div><div class="modular-drawer-preview">${blocks.join('')}</div><div class="hint" style="margin-top:5px">Bottom</div>`;
         }
+        function modularDrawerFit(units){
+          const inside=units*40-15;
+          const item=Math.max(0,inside-2);
+          const baseplate=5,lip=3.8;
+          return {inside,item,gridfinity:Math.max(0,Math.floor((item-baseplate-lip)/7))};
+        }
+        function modularDrawerFitHtml(units){
+          const fit=modularDrawerFit(units);
+          return `<p class="hint">Inside height: <strong>${fit.inside} mm</strong><br>Max item height below rim: <strong>${fit.item} mm</strong><br>Gridfinity: up to <strong>${fit.gridfinity}U</strong> with a 5 mm baseplate</p>`;
+        }
         function renderModular(){
           const part=document.getElementById('modular_part').value;
           document.getElementById('modular-layout').hidden=part!=='module';
@@ -2342,7 +2352,7 @@ module KeroCabinet
           for(const key of ['modular_columns','modular_rows'])document.getElementById(key).disabled=!['worktop','plinth'].includes(part);
           const columns=Number(document.getElementById('modular_columns').value),rows=Number(document.getElementById('modular_rows').value);
           document.getElementById('modular-torsion-size').textContent=`${columns} x ${rows} horizontal modules / ${582*columns} W x ${552*rows} D x 98 H mm. ${part==='plinth'?'One independent toe kick; place beneath the modules.':'One independent torsion box; place above the modules.'}`;
-          document.getElementById('modular-rows').innerHTML=modularDrawers.map((row,i)=>({row,i})).sort((a,b)=>b.row.start-a.row.start).map(({row,i})=>`<div class="stack-item"><div class="stack-head"><strong>Drawer ${i+1} / ${row.units*40-2} mm front</strong><div class="stack-actions"><button type="button" aria-label="Move drawer up" onclick="moveModularDrawer(${i},1)" ${row.start+row.units>=10?'disabled':''}>&uarr;</button><button type="button" aria-label="Move drawer down" onclick="moveModularDrawer(${i},-1)" ${row.start<=1?'disabled':''}>&darr;</button><button type="button" aria-label="Remove drawer" onclick="removeModularDrawer(${i})">Remove</button></div></div><div><label>Height (U)</label><select aria-label="Drawer height in U" onchange="changeModularDrawer(${i},'units',this.value)">${Array.from({length:9},(_,j)=>`<option value="${j+1}" ${row.units===j+1?'selected':''} ${modularUsedUnits()-row.units+j+1>9?'disabled':''}>${j+1}U</option>`).join('')}</select></div></div>`).join('');
+          document.getElementById('modular-rows').innerHTML=modularDrawers.map((row,i)=>({row,i})).sort((a,b)=>b.row.start-a.row.start).map(({row,i})=>`<div class="stack-item"><div class="stack-head"><strong>Drawer ${i+1} / ${row.units*40-2} mm front</strong><div class="stack-actions"><button type="button" aria-label="Move drawer up" onclick="moveModularDrawer(${i},1)" ${row.start+row.units>=10?'disabled':''}>&uarr;</button><button type="button" aria-label="Move drawer down" onclick="moveModularDrawer(${i},-1)" ${row.start<=1?'disabled':''}>&darr;</button><button type="button" aria-label="Remove drawer" onclick="removeModularDrawer(${i})">Remove</button></div></div><div><label>Height (U)</label><select aria-label="Drawer height in U" onchange="changeModularDrawer(${i},'units',this.value)">${Array.from({length:9},(_,j)=>`<option value="${j+1}" ${row.units===j+1?'selected':''} ${modularUsedUnits()-row.units+j+1>9?'disabled':''}>${j+1}U</option>`).join('')}</select></div>${modularDrawerFitHtml(row.units)}</div>`).join('');
           document.getElementById('modular-preview').innerHTML=modularPreviewHtml();
           document.getElementById('modular-error').textContent=modularLayoutError();
           const used=modularUsedUnits(),error=modularLayoutError();

@@ -259,3 +259,16 @@ nine.changeModularDrawer(0,'units',1);for(let i=0;i<8;i++)nine.addModularDrawer(
 assert.equal(nine.collectConfig().modular_drawers.length,9);assert.equal(nine.modularLayoutError(),'');
 nine.addModularDrawer();assert.equal(nine.collectConfig().modular_drawers.length,9);
 console.log('9U capacity, full-height drawer, nine 1U drawers and tenth-step rejection passed.');
+
+// Height guidance matches the existing Ruby Gridfinity fit planner.
+const fitOutput=execFileSync('ruby',['-e',"require File.expand_path('./test/geometry_test.rb'); puts JSON.generate((1..9).map { |u| h=u*40-15; plan=KeroCabinet.organizer_plan(KeroCabinet.organizer_defaults.merge('type'=>'gridfinity'),506,506,h); {inside:h,item:h-2,gridfinity:plan['max_height_units']} })"],{cwd:root,encoding:'utf8'});
+const fitExpected=JSON.parse(fitOutput.trim().split('\n').pop());
+for(let u=1;u<=9;u++)assert.deepStrictEqual(JSON.parse(JSON.stringify(nine.modularDrawerFit(u))),fitExpected[u-1]);
+assert.deepStrictEqual(JSON.parse(JSON.stringify(nine.modularDrawerFit(1))),{inside:25,item:23,gridfinity:2});
+assert.deepStrictEqual(JSON.parse(JSON.stringify(nine.modularDrawerFit(2))),{inside:65,item:63,gridfinity:7});
+assert(elements['modular-rows'].innerHTML.includes('Max item height below rim: <strong>23 mm</strong>'));
+assert(elements['modular-rows'].innerHTML.includes('Gridfinity: up to <strong>2U</strong>'));
+nine.removeModularDrawer(8);nine.changeModularDrawer(0,'units',2);
+assert(elements['modular-rows'].innerHTML.includes('Max item height below rim: <strong>63 mm</strong>'));
+assert(elements['modular-rows'].innerHTML.includes('Gridfinity: up to <strong>7U</strong>'));
+console.log('Per-drawer item heights, Gridfinity height units, live updates and Ruby planner agreement passed.');

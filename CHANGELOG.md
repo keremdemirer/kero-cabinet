@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.26.8
+
+- Show each modular drawer's inside height, maximum item height below the rim with 2 mm clearance, and maximum Gridfinity height units assuming a 5 mm baseplate and 3.8 mm stacking lip. Keep 40 mm drawer units distinct from 7 mm Gridfinity units; update the guidance when drawer height changes.
+
 ## 0.26.7
 
 - Increase modular cases to 9U and 386 mm external height, with nine 40 mm channels and a 9U validated capacity. Preserve 582 x 552 mm footprints and 506 x 506 mm drawer interiors. A two-case stack over 98 mm supports is now 870 mm.
