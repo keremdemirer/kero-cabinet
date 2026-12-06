@@ -43,6 +43,11 @@ class ModularTest < Minitest::Test
       assert_in_delta top[0][2],high[2],0.001
       assert_in_delta 322,high[2]-low[2],0.001
     end
+    assert_in_delta 552,top[1][1]-top[0][1],0.001
+    assert_in_delta 552,bottom[1][1]-bottom[0][1],0.001
+    back=find(parts,'Back panel').bounds_mm
+    [12,540,12].zip(back[0]).each { |expected,actual| assert_in_delta expected,actual,0.001 }
+    [558,552,334].zip(back[1]).each { |expected,actual| assert_in_delta expected,actual,0.001 }
     assert_in_delta 506,find(parts,'Modular drawer 1 back rail').bounds_mm[1][0]-find(parts,'Modular drawer 1 back rail').bounds_mm[0][0],0.001
   end
   def test_shell_and_every_drawer_fit_without_intersections

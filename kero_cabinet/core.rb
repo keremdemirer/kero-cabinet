@@ -1,5 +1,5 @@
 # frozen_string_literal: true
-# Kero Cabinet v0.26.1, SketchUp 2020+; all design inputs use millimetres.
+# Kero Cabinet v0.26.2, SketchUp 2020+; all design inputs use millimetres.
 require 'sketchup.rb'
 require 'json'
 require_relative 'updater'
@@ -9,7 +9,7 @@ module KeroCabinet
 
   %i[DICT VERSION DEFAULT DRAWER_SLIDES].each { |name| remove_const(name) if const_defined?(name, false) }
   DICT = 'kero_cabinet'.freeze
-  VERSION = '0.26.1'.freeze
+  VERSION = '0.26.2'.freeze
 
   DEFAULT = {
     'design_mode' => 'freeform',
@@ -522,7 +522,13 @@ module KeroCabinet
     when 'worktop'
       generate_cabinet_worktop(entities,c.merge('worktop'=>true),palette) unless preview
     else
-      generate_single_parts(entities,c,model,preview:preview)
+      # Full-footprint caps enclose both sides and the back. The inside rear
+      # plane stays at 540 mm, preserving the interchangeable drawer depth.
+      add.call('Bottom panel','Case',0,0,0,570,552,12)
+      add.call('Top panel','Case',0,0,334,570,552,12)
+      add.call('Left side','Case',0,0,12,12,552,322)
+      add.call('Right side','Case',558,0,12,12,552,322)
+      add.call('Back panel','Back panel',12,540,12,546,12,322)
       # The floor supports channel 1. Every other channel is cut between
       # identical fixed guide segments, even when no drawer occupies it.
       slots=8.times.map { |i| [12.0+40*i,26.0+40*i] }
@@ -2029,7 +2035,7 @@ module KeroCabinet
       </style>
       </head>
       <body>
-      <header class="editor-header"><div><h1>Kero Cabinet</h1><p>Design your cabinet. Fine-tune only what you need.</p></div><span class="version-tag">v0.26.1 &middot; mm</span></header>
+      <header class="editor-header"><div><h1>Kero Cabinet</h1><p>Design your cabinet. Fine-tune only what you need.</p></div><span class="version-tag">v0.26.2 &middot; mm</span></header>
       <p id="linked-notice" class="linked-notice" hidden></p>
       <section class="section" style="margin:14px 18px"><label for="design_mode">Design mode</label><select id="design_mode" onchange="updateDesignMode()"><option value="freeform">Freeform cabinet</option><option value="modular">Modular system - 12 x 12 Gridfinity standard</option></select></section>
       <nav id="freeform-tabs" class="editor-tabs" role="tablist" aria-label="Cabinet settings">

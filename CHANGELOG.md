@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.26.2
+
+- Extend Modular top and bottom panels across the complete 570 x 552 mm footprint. Capture the back between the sides and both caps, preserving the inside rear plane and Gridfinity drawer clearance.
+
 ## 0.26.1
 
 - Simplify modular drawer cards to one height-in-U dropdown; use up/down arrows for position and neighboring drawer swaps, with cards shown top to bottom.

@@ -4,7 +4,7 @@
 
 **A parametric cabinet builder for SketchUp.** Enter dimensions and a bay layout to create an editable cabinet component.
 
-Version: **v0.26.1 (early development)**. The original project reports use in SketchUp 2025. Automated tests use a mock SketchUp API; they are not runtime integration tests.
+Version: **v0.26.2 (early development)**. The original project reports use in SketchUp 2025. Automated tests use a mock SketchUp API; they are not runtime integration tests.
 
 ## Features
 
@@ -26,7 +26,7 @@ For external output, the project targets **CutList v4.1.12** for the current wor
 
 1. Download the RBZ from the `kero-cabinet-rbz` artifact of a successful GitHub Actions run, or build it locally.
 2. In SketchUp, open **Extensions > Extension Manager > Install Extension**.
-3. Select `Kero_Cabinet_v0.26.1.rbz` and restart SketchUp.
+3. Select `Kero_Cabinet_v0.26.2.rbz` and restart SketchUp.
 4. Choose **Extensions > Kero Cabinet > Create new cabinet...**.
 
 To edit a cabinet, select its component and choose **Kero Cabinet | Edit parameters** from the context menu, or **Edit selected cabinet...** from the extension menu.
@@ -41,7 +41,7 @@ The first modular compatibility profile is fixed:
 | --- | --- |
 | External case width / depth / height | 570 / 552 / 346 mm |
 | Case sides, top, bottom, back | 12 mm |
-| Case joints | Full-width top and bottom, sides between them |
+| Case joints | Full-footprint top and bottom, sides and back between them |
 | Drawer front, sides, back and bottom | 12 mm |
 | Front construction | Frameless, inset, one structural drawer front |
 | Clear drawer width / depth | 506 / 506 mm |
@@ -68,7 +68,7 @@ Existing models stay in Freeform mode unless explicitly changed. Regeneration an
 
 ## Updates from GitHub
 
-Install v0.26.1 once using the RBZ. Future releases can be installed from
+Install v0.26.2 once using the RBZ. Future releases can be installed from
 **Extensions > Kero Cabinet > Check for updates...**, without downloading or
 installing another RBZ manually. The plugin reloads automatically after an update. Apply or cancel any open cabinet
 editor changes before starting: editors close during reload. The model is not
