@@ -27,7 +27,7 @@ class SheetPriceTest < Minitest::Test
     html=KeroCabinet.sheet_layout_html(plan)
     assert_includes html,'Sheet 1 - 18 mm - 2 pieces'
     assert_equal [1,2],plan[:groups][0][:sheets][0][:pieces].map { |piece| piece[:row] }.sort
-    custom=rows+[rows[1].merge(material:'18 mm Plywood Worktop Sheet')]
+    custom=rows+[rows[1].merge(material:'18 mm Plywood Sheet')]
     assert_equal 2,KeroCabinet.sheet_price_groups(custom).length
   end
 
@@ -41,6 +41,22 @@ class SheetPriceTest < Minitest::Test
     old_profile=JSON.generate(['18 mm MDF Worktop Sheet','18'])
     normalized=KeroCabinet.validate_sheet_settings(@settings.merge('prices'=>{@key=>'3000',old_profile=>'2850'}))
     assert_equal({@key=>'3000.00'},normalized['prices'])
+  end
+
+  def test_divider_mdf_alias_shares_sheet_count_and_saved_price
+    key=KeroCabinet.sheet_price_profile('6 mm Sheet',6)
+    rows=['6 mm MDF Sheet','6 mm Sheet'].map { |m| {material:m,thickness:6,width:500,length:1000,quantity:1,names:['Panel']} }
+    assert_equal 1,KeroCabinet.sheet_price_groups(rows).length
+    settings=KeroCabinet.validate_sheet_settings(@settings.merge('prices'=>{key=>'1200'}))
+    plan=KeroCabinet.sheet_layout(rows,settings)
+    assert_equal 1,plan[:groups].length
+    assert_equal 1,plan[:groups][0][:sheets].length
+    assert_equal 120000,KeroCabinet.sheet_group_cost(plan,plan[:groups][0])[:total_cents]
+    generic=KeroCabinet.sheet_price_catalog_key('6 mm Sheet',6,@settings)
+    parts=JSON.parse(generic);parts[0]='6 mm MDF Sheet'
+    KeroCabinet.write_sheet_record('sheet_prices_v2',{JSON.generate(parts)=>'1200.00'})
+    assert_equal '1200.00',KeroCabinet.read_sheet_price_catalog[generic]
+    refute_equal key,KeroCabinet.sheet_price_profile('6 mm Plywood Sheet',6)
   end
 
   def test_decimal_prices_are_exact_and_invalid_values_are_rejected

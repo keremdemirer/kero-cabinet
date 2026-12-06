@@ -40,7 +40,7 @@ context.showError('Bay 1, top section is too short');assert(!elements['panel-lay
 context.showError('Toe kick height is invalid');assert(!elements['panel-base'].hidden);
 context.showTab('size');elements.panel.value='100';context.submitConfig();assert.equal(submitted,null);assert(!elements['panel-build'].hidden);assert.equal(focused,'panel');elements.panel.value='18';
 context.showTab('size');context.revealInput(elements.frame_width);assert(!elements['panel-size'].hidden);assert(elements.frame_width.parentElement.open);
-context.submitConfig();assert(submitted);for(const key of Object.keys(initial)){assert.deepStrictEqual(submitted[key],initial[key],'Setting lost or changed: '+key);}
+context.submitConfig();assert(submitted);for(const key of Object.keys(initial).filter(key=>!['worktop_material','torsion_bottom_material','torsion_web_material'].includes(key))){assert.deepStrictEqual(submitted[key],initial[key],'Setting lost or changed: '+key);}
 context.layoutPreset(0,'three');assert(elements['editor-summary'].textContent.includes('2 bays'));assert(elements.bays.innerHTML.includes('Middle'));
 context.addBay();assert(elements['editor-summary'].textContent.includes('3 bays'));
 context.showTab('size');listeners.keydown[0]({target:elements['tab-size'],key:'ArrowRight',preventDefault(){}});assert(!elements['panel-layout'].hidden);assert.equal(focused,'tab-layout');
@@ -150,3 +150,5 @@ console.log('Wood runner fields, one-front explanation, serialization, retained 
 elements.wood_side_gap.value='1';elements.wood_runner_thickness.value='9';context.submitConfig();assert.equal(submitted.wood_bottom_overhang,10);assert.equal(submitted.wood_box_clearance,2);
 
 elements.worktop.checked=true;elements.worktop_construction.value='torsion';elements.height.value='900';elements.torsion_height.value='100';context.updateWorktop();assert(elements['worktop-height-summary'].textContent.includes('800 mm'));context.submitConfig();assert.equal(submitted.worktop_construction,'torsion');assert.equal(submitted.torsion_height,100);assert.equal(submitted.torsion_top,18);
+
+elements.cabinet_material.value='Plywood';context.submitConfig();assert.equal(submitted.cabinet_material,'Plywood');assert(!source.includes('id="worktop_material"'));assert(!source.includes("field('material','Divider material'"));

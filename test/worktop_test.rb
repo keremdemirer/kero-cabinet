@@ -34,7 +34,7 @@ class WorktopTest < Minitest::Test
     assert_same side.definition,top.definition
     assert_equal '18 mm Sheet',top.material.name
     custom=KeroCabinet.worktop_geometry(KeroCabinet.validate_worktop(settings.merge('material'=>'Plywood','thickness'=>18)))
-    assert_equal '18 mm Plywood Worktop Sheet',custom[:stock][:name]
+    assert_equal '18 mm Plywood Sheet',custom[:stock][:name]
   end
   def test_mixed_heights_gaps_overlaps_and_rotations_rejected
     assert_raises(ArgumentError) { KeroCabinet.worktop_footprint([]) }

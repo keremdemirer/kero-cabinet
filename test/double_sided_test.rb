@@ -24,7 +24,7 @@ class DoubleSidedTest < Minitest::Test
     [false,true].product([18,30]).each do |double,skin|
       c=config('double_sided'=>double,'height'=>900,'worktop'=>true,'worktop_construction'=>'torsion',
         'torsion_height'=>120,'torsion_top'=>skin,'torsion_bottom'=>18,'torsion_web'=>18,
-        'worktop_material'=>'Plywood','torsion_bottom_material'=>'Chipboard','top_construction'=>'rails')
+        'cabinet_material'=>'Plywood','torsion_bottom_material'=>'Chipboard','top_construction'=>'rails')
       _model,cabinet,parts=generate(c)
       assert_in_delta 780,KeroCabinet.case_height(c),0.001
       top_parts=parts.select { |p| p.name.start_with?('Torsion ') }
@@ -32,8 +32,8 @@ class DoubleSidedTest < Minitest::Test
       assert_in_delta 780,top_parts.map { |p| p.bounds_mm[0][2] }.min,0.001
       assert_in_delta 900,top_parts.map { |p| p.bounds_mm[1][2] }.max,0.001
       top_parts.combination(2) { |a,b| refute overlap?(a,b),"#{a.name}/#{b.name}" }
-      assert_equal "#{skin} mm Plywood Worktop Sheet",parts.find { |p| p.name=='Torsion top skin' }.material.name
-      assert_equal '18 mm Chipboard Worktop Sheet',parts.find { |p| p.name=='Torsion bottom skin' }.material.name
+      assert_equal "#{skin} mm Plywood Sheet",parts.find { |p| p.name=='Torsion top skin' }.material.name
+      assert_equal '18 mm Plywood Sheet',parts.find { |p| p.name=='Torsion bottom skin' }.material.name
       parts.reject { |p| top_parts.include?(p) }.each { |p| assert_operator p.bounds_mm[1][2],:<=,780.001 }
     end
     assert_raises(ArgumentError) { config('worktop'=>true,'worktop_construction'=>'torsion','torsion_height'=>40,'torsion_top'=>18,'torsion_bottom'=>18) }

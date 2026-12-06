@@ -126,7 +126,7 @@ class NativeCutlistTest < Minitest::Test
     assert_equal 3,rows[0][:quantity]
     assert_includes rows[0][:names],'Cabinet worktop'
     assert_includes rows[0][:names],'Left side'
-    KeroCabinet.box(@parts,'Plywood worktop',{name:'18 mm Plywood Worktop Sheet',base:[1,1,18],type:'sheet'},0,0,0,500,800,18,{})
+    KeroCabinet.box(@parts,'Plywood worktop',{name:'18 mm Plywood Sheet',base:[1,1,18],type:'sheet'},0,0,0,500,800,18,{})
     assert_equal 2,report(@parts.instances).length
   end
   def test_html_escaping_and_csv_formulas_and_print_controls

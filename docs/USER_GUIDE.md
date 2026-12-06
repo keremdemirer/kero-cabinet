@@ -4,7 +4,7 @@
 
 **A parametric cabinet builder for SketchUp.** Enter dimensions and a bay layout to create an editable cabinet component.
 
-Version: **v0.25.1 (early development)**. The original project reports use in SketchUp 2025. Automated tests use a mock SketchUp API; they are not runtime integration tests.
+Version: **v0.25.2 (early development)**. The original project reports use in SketchUp 2025. Automated tests use a mock SketchUp API; they are not runtime integration tests.
 
 ## Features
 
@@ -26,14 +26,14 @@ For external output, the project targets **CutList v4.1.12** for the current wor
 
 1. Download the RBZ from the `kero-cabinet-rbz` artifact of a successful GitHub Actions run, or build it locally.
 2. In SketchUp, open **Extensions > Extension Manager > Install Extension**.
-3. Select `Kero_Cabinet_v0.25.1.rbz` and restart SketchUp.
+3. Select `Kero_Cabinet_v0.25.2.rbz` and restart SketchUp.
 4. Choose **Extensions > Kero Cabinet > Create new cabinet...**.
 
 To edit a cabinet, select its component and choose **Kero Cabinet | Edit parameters** from the context menu, or **Edit selected cabinet...** from the extension menu.
 
 ## Updates from GitHub
 
-Install v0.25.1 once using the RBZ. Future releases can be installed from
+Install v0.25.2 once using the RBZ. Future releases can be installed from
 **Extensions > Kero Cabinet > Check for updates...**, without downloading or
 installing another RBZ manually. The plugin reloads automatically after an update. Apply or cancel any open cabinet
 editor changes before starting: editors close during reload. The model is not
@@ -510,7 +510,7 @@ first/last unavailable moves are disabled.
 ## Shared MDF sheet stock and diagram labels
 
 Standard cabinet **18 mm Sheet** and **18 mm MDF Worktop Sheet** represent the
-same purchased stock in this project. From v0.25.1, default MDF worktops of any
+same purchased stock in this project. From v0.25.2, default MDF worktops of any
 thickness use the same generic Sheet stock as equal-thickness cabinet parts.
 Native cut lists also normalize older MDF Worktop Sheet names immediately, so
 existing models can share packing, sheet counts and pricing without regeneration.
@@ -776,6 +776,13 @@ From v0.12.1, regenerating a cabinet with its integrated worktop enabled include
 
 In Worktop, enable Create worktop and select Torsion box. Enter the total box height, including both skins. Overall Height includes the worktop: a 900 mm cabinet with a 100 mm torsion box leaves 800 mm for the cabinet including its base. The editor shows the calculated height.
 
-Choose material and thickness separately for the top skin, bottom skin, and frame/grid. Thickness suggestions include 18 and 30 mm; custom values are accepted. Maximum grid spacing controls the clear cells. The closed perimeter and depth ribs are continuous; cross ribs are separate butt-jointed pieces. Every skin, frame and rib is an individual cut-list part. These are geometry settings, not a structural load rating or a glue/fastener specification.
+Choose one sheet material under Build for the whole cabinet. Choose thickness separately for the top skin, bottom skin, and frame/grid. Thickness suggestions include 18 and 30 mm; custom values are accepted. Maximum grid spacing controls the clear cells. The closed perimeter and depth ribs are continuous; cross ribs are separate butt-jointed pieces. Every skin, frame and rib is an individual cut-list part. These are geometry settings, not a structural load rating or a glue/fastener specification.
 
 For an open cabinet top below the worktop, select Top construction: Support rails. The worktop does not automatically remove the cabinet top. Both faces of double-sided cabinets use the same reduced cabinet height. Existing solid worktops retain their saved settings.
+
+
+## One sheet material per cabinet
+
+Build > Cabinet material controls all sheet parts: case, back, fronts, drawer boxes, removable dividers and integrated worktops, including torsion box skins and grids. Thickness settings stay independent. Timber frames, toe-kick timber, casters and hardware keep their existing stock types.
+
+Applying parameters to an older cabinet converts its sheet parts to the selected material (MDF by default). Existing geometry stays as modeled until regenerated. Reports immediately combine equivalent legacy MDF Sheet and generic Sheet names at the same thickness, including their packing and saved prices. Other named materials remain distinct. Independent worktops spanning several cabinets retain their own material setting.

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.25.2
+
+- Choose one cabinet sheet material in Build for casework, fronts, drawer boxes, dividers and integrated worktops. Keep individual thickness settings; timber/hardware remain separate.
+- Combine equivalent MDF divider, generic Sheet and Worktop Sheet names in cut lists, sheet packing and saved prices without regenerating old models.
+
+
 ## 0.25.1
 
 - Swing interior-view doors around their outward hinge face so adjacent leaves do not overlap at 90 degrees.

@@ -35,6 +35,24 @@ class OrganizerTest < Minitest::Test
     assert_equal '6 mm Plywood Sheet',plan['material']
   end
 
+  def test_one_cabinet_material_controls_all_sheet_parts
+    ['MDF','Plywood'].each do |material|
+      c=KeroCabinet.validate_config(config([settings,settings]).merge('cabinet_material'=>material,
+        'worktop'=>true,'worktop_construction'=>'torsion','torsion_height'=>100))
+      parts,_model=generate(c)
+      sheets=parts.select { |p| p.material.name.include?('Sheet') }
+      assert_operator sheets.length,:>,10
+      sheets.each do |part|
+        if material=='MDF'
+          assert_match(/\A[0-9.]+ mm Sheet\z/,part.material.name)
+        else
+          assert_includes part.material.name,'Plywood'
+        end
+      end
+      assert_equal material,c['bays'][0]['organizers'][0]['material']
+    end
+  end
+
   def test_directional_dividers_and_per_drawer_independence
     c=config([settings.merge('layout'=>'front_back','height'=>45),settings.merge('layout'=>'side_side')])
     parts,_model=generate(c)

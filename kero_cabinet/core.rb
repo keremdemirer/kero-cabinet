@@ -1,5 +1,5 @@
 # frozen_string_literal: true
-# Kero Cabinet v0.25.1, SketchUp 2020+; all design inputs use millimetres.
+# Kero Cabinet v0.25.2, SketchUp 2020+; all design inputs use millimetres.
 require 'sketchup.rb'
 require 'json'
 require_relative 'updater'
@@ -9,10 +9,11 @@ module KeroCabinet
 
   %i[DICT VERSION DEFAULT DRAWER_SLIDES].each { |name| remove_const(name) if const_defined?(name, false) }
   DICT = 'kero_cabinet'.freeze
-  VERSION = '0.25.1'.freeze
+  VERSION = '0.25.2'.freeze
 
   DEFAULT = {
     'name' => 'Parametric Cabinet',
+    'cabinet_material' => 'MDF',
     'double_sided' => false,
     'front_depth_share' => 50,
     'rear_bays' => [{ 'kind'=>'drawer','weight'=>1,'doors'=>1,'drawers'=>4,'shelves'=>0 }],
@@ -333,6 +334,12 @@ module KeroCabinet
     unless %w[between full].include?(c['bottom_construction'])
       raise ArgumentError, 'Bottom construction must be between or full.'
     end
+    c['cabinet_material']=c['cabinet_material'].to_s.strip[0,60]
+    c['cabinet_material']='MDF' if c['cabinet_material'].empty?
+    if c['cabinet_material'].match?(/part|hardware/i)
+      raise ArgumentError, 'Cabinet material contains a CutList hardware keyword (part/hardware).'
+    end
+    %w[worktop_material torsion_bottom_material torsion_web_material].each { |key| c[key]=c['cabinet_material'] }
     c['worktop_construction'] = c['worktop_construction'] == 'torsion' ? 'torsion' : 'solid'
     c['worktop'] = c['worktop'] == true
     if c['worktop'] && c['worktop_construction'] == 'torsion'
@@ -388,6 +395,11 @@ module KeroCabinet
           raise ArgumentError, 'Stacked bays require 2-6 sections, ordered bottom to top.'
         end
         bay['sections'].each { |section| validate_bay_item(section, false) }
+      end
+    end
+    c['bays'].each do |bay|
+      (bay['kind']=='stack' ? bay['sections'] : [bay]).each do |section|
+        (section['organizers'] || []).each { |o| o['material']=c['cabinet_material'] }
       end
     end
     caster_positions(c) if c['base_type'] == 'casters'
@@ -518,7 +530,7 @@ module KeroCabinet
       ys=o['layout']=='front_back' ? [] : organizer_divisions(d,organizer_ratios(o['rows']),t)
       xs.each { |x| plan['pieces'] << { 'axis'=>'y', 'x'=>x+margin, 'y'=>margin, 'length'=>d, 'thickness'=>t, 'height'=>ph, 'notches'=>ys.map { |y| [y, t] }, 'notch_from'=>'bottom' } }
       ys.each { |y| plan['pieces'] << { 'axis'=>'x', 'x'=>margin, 'y'=>y+margin, 'length'=>w, 'thickness'=>t, 'height'=>ph, 'notches'=>xs.map { |x| [x, t] }, 'notch_from'=>'top' } }
-      plan['material']="#{stock_number(t)} mm #{o['material']} Sheet"
+      plan['material']=sheet_stock_name("#{stock_number(t)} mm #{o['material']} Sheet")
     else
       cols,rows=(w/42).floor,(d/42).floor
       raise ArgumentError, 'Gridfinity needs at least one 42 x 42 mm cell inside the drawer.' if cols<1 || rows<1
@@ -613,7 +625,8 @@ module KeroCabinet
   # Worktop is a part role, not a different purchasable material. Named custom
   # worktop materials (Plywood, Oak, etc.) remain distinct.
   def sheet_stock_name(material)
-    match=material.to_s.match(/\A([0-9]+(?:\.[0-9]+)?) mm (?:MDF Worktop )?Sheet\z/i)
+    material=material.to_s.sub(/ Worktop Sheet\z/i,' Sheet')
+    match=material.to_s.match(/\A([0-9]+(?:\.[0-9]+)?) mm (?:MDF(?: Worktop)? )?Sheet\z/i)
     match ? "#{stock_number(match[1])} mm Sheet" : material
   end
 
@@ -641,7 +654,7 @@ module KeroCabinet
       when 'Drawer box' then name.end_with?(' bottom') ? c['drawer_bottom'] : c['drawer_thickness']
       else c['panel']
       end
-      { name: "#{stock_number(thickness)} mm Sheet", base: [1.0, 1.0, thickness], type: 'sheet' }
+      { name: sheet_stock_name("#{stock_number(thickness)} mm #{c.fetch('cabinet_material','MDF')} Sheet"), base: [1.0, 1.0, thickness], type: 'sheet' }
     end
   end
 
@@ -819,7 +832,7 @@ module KeroCabinet
     # fills that exact setback; it is separate stock, never a floating guide.
     [[cavity_left,opening_left-cavity_left,'left'],[opening_right,cavity_right-opening_right,'right']].each do |x,size,side|
       next if size <= 0.25
-      stock={name:"#{stock_number(size)} mm Sheet",base:[1.0,1.0,size],type:'sheet'}
+      stock={name:sheet_stock_name("#{stock_number(size)} mm #{c.fetch('cabinet_material','MDF')} Sheet"),base:[1.0,1.0,size],type:'sheet'}
       add.call("#{label} fixed wood guide backing #{side}",stock,x,y,low,size,depth,high-low)
     end
     segments.each_with_index do |(bottom,top),index|
@@ -1843,7 +1856,7 @@ module KeroCabinet
       </style>
       </head>
       <body>
-      <header class="editor-header"><div><h1>Kero Cabinet</h1><p>Design your cabinet. Fine-tune only what you need.</p></div><span class="version-tag">v0.25.1 &middot; mm</span></header>
+      <header class="editor-header"><div><h1>Kero Cabinet</h1><p>Design your cabinet. Fine-tune only what you need.</p></div><span class="version-tag">v0.25.2 &middot; mm</span></header>
       <p id="linked-notice" class="linked-notice" hidden></p>
       <nav class="editor-tabs" role="tablist" aria-label="Cabinet settings">
         <button id="tab-size" type="button" role="tab" data-tab="size" aria-controls="panel-size" aria-selected="true" onclick="showTab('size')">Size &amp; fronts</button>
@@ -1877,7 +1890,7 @@ module KeroCabinet
           <div id="bays"></div>
           <button class="ghost" onclick="addBay()" type="button">+ Add bay</button>
         </section></div>
-<div id="panel-build" role="tabpanel" data-panel="build" aria-labelledby="tab-build" hidden><section class="section"><h2>Material thicknesses</h2><div class="grid two"><div><label for="panel">Case panel (mm)</label><input id="panel" type="number" step="1"></div><div><label for="back">Back panel (mm)</label><input id="back" type="number" step="1"></div><div><label for="front">Door/front thickness (mm)</label><input id="front" type="number" step="1"></div><div><label for="gap">Front gap (mm)</label><input id="gap" type="number" step="0.5"></div></div><details class="help-details"><summary>How this works</summary><p class="hint">Shared Sheet stock is grouped by thickness. Front gap is the visible space between fronts.</p></details></section><section class="section">
+<div id="panel-build" role="tabpanel" data-panel="build" aria-labelledby="tab-build" hidden><section class="section"><h2>Cabinet material</h2><label for="cabinet_material">Material for all sheet parts</label><input id="cabinet_material" type="text" maxlength="60" list="sheet-materials"><p class="hint">One material for the case, fronts, drawer boxes, dividers and worktop. Thicknesses remain independent. Timber and hardware stay separate.</p><h3>Material thicknesses</h3><div class="grid two"><div><label for="panel">Case panel (mm)</label><input id="panel" type="number" step="1"></div><div><label for="back">Back panel (mm)</label><input id="back" type="number" step="1"></div><div><label for="front">Door/front thickness (mm)</label><input id="front" type="number" step="1"></div><div><label for="gap">Front gap (mm)</label><input id="gap" type="number" step="0.5"></div></div><details class="help-details"><summary>How this works</summary><p class="hint">Shared Sheet stock is grouped by thickness. Front gap is the visible space between fronts.</p></details></section><section class="section">
           <h2>Top / Bottom / Back construction</h2>
           <div class="grid">
             <div><label for="top_construction">Top construction</label><select id="top_construction" onchange="updateConstruction()"><option value="full">Full panel</option><option value="rails">Support rails</option></select></div>
@@ -1966,7 +1979,6 @@ module KeroCabinet
           <div id="worktop-fields" class="grid two" style="margin-top:12px">
             <div><label for="worktop_construction">Construction</label><select id="worktop_construction" onchange="updateWorktop()"><option value="solid">Solid sheet</option><option value="torsion">Torsion box</option></select></div>
             <div><label for="worktop_thickness">Worktop thickness (mm)</label><input id="worktop_thickness" type="number" min="6" max="100"></div>
-            <div><label for="worktop_material">Top skin / solid sheet material</label><input id="worktop_material" type="text" maxlength="60" list="sheet-materials"></div>
             <datalist id="sheet-thicknesses"><option value="6"><option value="9"><option value="12"><option value="18"><option value="24"><option value="30"></datalist>
             <datalist id="sheet-materials"><option value="MDF"><option value="Plywood"><option value="Chipboard"></datalist>
             <div><label for="torsion_height">Torsion box total height (mm)</label><input id="torsion_height" type="number" min="30" max="500" list="sheet-thicknesses"></div>
@@ -1974,15 +1986,13 @@ module KeroCabinet
             <div><label for="torsion_bottom">Bottom skin thickness (mm)</label><input id="torsion_bottom" type="number" min="6" max="60" list="sheet-thicknesses"></div>
             <div><label for="torsion_web">Frame and grid thickness (mm)</label><input id="torsion_web" type="number" min="6" max="60" list="sheet-thicknesses"></div>
             <div><label for="torsion_spacing">Maximum grid spacing (mm)</label><input id="torsion_spacing" type="number" min="50" max="1000" list="sheet-thicknesses"></div>
-            <div><label for="torsion_bottom_material">Bottom skin material</label><input id="torsion_bottom_material" type="text" maxlength="60" list="sheet-materials"></div>
-            <div><label for="torsion_web_material">Frame and grid material</label><input id="torsion_web_material" type="text" maxlength="60" list="sheet-materials"></div>
             <div><label for="worktop_front_overhang">Front overhang (mm)</label><input id="worktop_front_overhang" type="number" min="0" max="300"></div>
             <div><label for="worktop_rear_overhang">Rear overhang (mm)</label><input id="worktop_rear_overhang" type="number" min="0" max="300"></div>
             <div><label for="worktop_left_overhang">Left overhang (mm)</label><input id="worktop_left_overhang" type="number" min="0" max="300"></div>
             <div><label for="worktop_right_overhang">Right overhang (mm)</label><input id="worktop_right_overhang" type="number" min="0" max="300"></div>
           </div>
           <p id="worktop-height-summary" class="hint"></p>
-          <details class="help-details"><summary>How this works</summary><p class="hint">Torsion box height includes both skins. The case height is Overall height minus the total worktop height. The internal grid uses butt-jointed cross pieces and a closed perimeter. Top skin material uses the worktop material setting. Default: 30 mm MDF. MDF worktops share Sheet stock with same-thickness cabinet parts; named custom materials stay separate. Follows this cabinet when regenerated. Thickness is included in Overall height; the case is shortened accordingly. Overhangs add to outside width/depth. Does not replace the structural top panel or remove manually modeled tops. For neighboring cabinets, leave side overhangs at zero to avoid overlap.</p></details>
+          <details class="help-details"><summary>How this works</summary><p class="hint">Torsion box height includes both skins. The case height is Overall height minus the total worktop height. The internal grid uses butt-jointed cross pieces and a closed perimeter. All sheet parts use Cabinet material in Build. Default: 30 mm MDF. MDF worktops share Sheet stock with same-thickness cabinet parts; named custom materials stay separate. Follows this cabinet when regenerated. Thickness is included in Overall height; the case is shortened accordingly. Overhangs add to outside width/depth. Does not replace the structural top panel or remove manually modeled tops. For neighboring cabinets, leave side overhangs at zero to avoid overlap.</p></details>
         </section></div>
       </main>
       <div class="actions"><div class="editor-summary" id="editor-summary" aria-live="polite"></div><div class="action-row"><span class="error" id="error" role="alert"></span><button type="button" onclick="window.sketchup.interior_view()">Interior view...</button><button class="primary" type="button" onclick="submitConfig()">Apply to model</button></div></div>
@@ -2001,7 +2011,7 @@ module KeroCabinet
         function updateAccess(){const enabled=document.getElementById('double_sided').checked;document.getElementById('double-options').hidden=!enabled;document.getElementById('front_depth_share').disabled=!enabled;document.getElementById('layout_face').disabled=!enabled;document.getElementById('back_construction').disabled=enabled;document.getElementById('back').disabled=enabled;if(!enabled){document.getElementById('layout_face').value='front';switchLayoutFace('front');}updateConstruction();}
         function organizerKey(i,s,j){return (activeFace==='rear'?'rear:':'')+`${i}:${s}:${j}`;}
 
-        const ids = ['name','width','height','depth','panel','back','front','toe','gap','style','frame_width','frame_depth','timber_height','timber_thickness','top_construction','bottom_construction','back_construction','rail_width','drawer_thickness','drawer_bottom','drawer_slide','wood_runner_thickness','wood_runner_width','wood_channel_clearance','wood_box_clearance','wood_bottom_overhang','wood_side_gap','undermount_length','drawer_rear_gap','drawer_height_mode','drawer_height_limit','worktop_construction','torsion_height','torsion_top','torsion_bottom','torsion_web','torsion_spacing','torsion_bottom_material','torsion_web_material','worktop_thickness','worktop_material','worktop_front_overhang','worktop_rear_overhang','worktop_left_overhang','worktop_right_overhang','base_type','caster_height','caster_diameter','caster_inset'];
+        const ids = ['name','cabinet_material','width','height','depth','panel','back','front','toe','gap','style','frame_width','frame_depth','timber_height','timber_thickness','top_construction','bottom_construction','back_construction','rail_width','drawer_thickness','drawer_bottom','drawer_slide','wood_runner_thickness','wood_runner_width','wood_channel_clearance','wood_box_clearance','wood_bottom_overhang','wood_side_gap','undermount_length','drawer_rear_gap','drawer_height_mode','drawer_height_limit','worktop_construction','torsion_height','torsion_top','torsion_bottom','torsion_web','torsion_spacing','worktop_thickness','worktop_front_overhang','worktop_rear_overhang','worktop_left_overhang','worktop_right_overhang','base_type','caster_height','caster_diameter','caster_inset'];
         for (const id of ids) document.getElementById(id).value = initial[id];
         document.getElementById('frame').checked = !!initial.frame;
         document.getElementById('toe_frame').checked = !!initial.toe_frame;
@@ -2047,7 +2057,7 @@ module KeroCabinet
         function updateWorktop(){
           const enabled=document.getElementById('worktop').checked;
           const torsion=document.getElementById('worktop_construction').value==='torsion';
-          for(const id of ['torsion_height','torsion_top','torsion_bottom','torsion_web','torsion_spacing','torsion_bottom_material','torsion_web_material']){
+          for(const id of ['torsion_height','torsion_top','torsion_bottom','torsion_web','torsion_spacing']){
             document.getElementById(id).disabled=!enabled||!torsion;
             document.getElementById(id).parentElement.hidden=!torsion;
           }
@@ -2056,7 +2066,7 @@ module KeroCabinet
           document.getElementById('worktop-height-summary').textContent=`Worktop: ${total} mm / Cabinet including base: ${Number(document.getElementById('height').value)-total} mm`;
 
           document.getElementById('worktop-fields').hidden=!document.getElementById('worktop').checked;
-          for(const id of ['worktop_thickness','worktop_material','worktop_front_overhang','worktop_rear_overhang','worktop_left_overhang','worktop_right_overhang']) document.getElementById(id).disabled=!document.getElementById('worktop').checked;
+          for(const id of ['worktop_thickness','worktop_front_overhang','worktop_rear_overhang','worktop_left_overhang','worktop_right_overhang']) document.getElementById(id).disabled=!document.getElementById('worktop').checked;
           document.getElementById('worktop_thickness').disabled=!enabled||torsion;
           document.getElementById('worktop_thickness').parentElement.hidden=torsion;
         }
@@ -2129,7 +2139,7 @@ module KeroCabinet
             const o=organizerAt(i,s,j),args=`${i},${s},${j}`,fit=organizerFits[organizerKey(i,s,j)];
             const select=(key,label,options)=>`<div><label>${label}</label><select aria-label="${label}" onchange="changeOrganizer(${args},'${key}',this.value)">${options.map(([value,text])=>`<option value="${value}" ${o[key]===value?'selected':''}>${text}</option>`).join('')}</select></div>`;
             const field=(key,label,min,max,step=1,text=false)=>`<div><label>${label}</label><input aria-label="${label}" type="${text?'text':'number'}" ${text?'':`required min="${min}" max="${max}" step="${step}"`} value="${escapeHtml(o[key])}" onchange="changeOrganizer(${args},'${key}',this.value)"></div>`;
-            return `<div class="stack-item"><strong>Drawer ${j+1} &middot; ${j===0?'bottom':j===Number(item.drawers)-1?'top':'middle'}</strong>${select('type','Organizer',[['none','None'],['panels','Panel dividers'],['gridfinity','Gridfinity']])}${o.type==='none'?'':`<div class="grid two">${field('clearance','Edge clearance (mm)',0,5,0.1)}${o.type==='panels'?`${select('layout','Panel layout',[['front_back','Front-to-back'],['side_side','Side-to-side'],['grid','Grid']])}${field('thickness','Divider thickness (mm)',3,18,0.1)}${field('material','Divider material',0,0,1,true)}${field('height','Divider height (0 = auto)',0,500,1)}${o.layout!=='side_side'?field('columns','Left-to-right ratios',0,0,1,true):''}${o.layout!=='front_back'?field('rows','Front-to-back ratios',0,0,1,true):''}`:select('align','Grid position',[['center','Center'],['front_left','Front left']])}</div>
+            return `<div class="stack-item"><strong>Drawer ${j+1} &middot; ${j===0?'bottom':j===Number(item.drawers)-1?'top':'middle'}</strong>${select('type','Organizer',[['none','None'],['panels','Panel dividers'],['gridfinity','Gridfinity']])}${o.type==='none'?'':`<div class="grid two">${field('clearance','Edge clearance (mm)',0,5,0.1)}${o.type==='panels'?`${select('layout','Panel layout',[['front_back','Front-to-back'],['side_side','Side-to-side'],['grid','Grid']])}${field('thickness','Divider thickness (mm)',3,18,0.1)}${field('height','Divider height (0 = auto)',0,500,1)}${o.layout!=='side_side'?field('columns','Left-to-right ratios',0,0,1,true):''}${o.layout!=='front_back'?field('rows','Front-to-back ratios',0,0,1,true):''}`:select('align','Grid position',[['center','Center'],['front_left','Front left']])}</div>
             <p class="hint">${o.type==='panels'?'Ratios such as 1 2 1 describe clear compartments. Auto height leaves 10 mm above. Grid crossings use half-lap slots; fit slots to actual sheet thickness. No grooves are cut into the drawer.':'42 mm grid. Preview envelopes only: no mating profiles or printable STL. Heights use 7 mm units, a 3.8 mm lip allowance and a conservative 5 mm baseplate allowance. Column 1 / row 1 is front left.'}</p>
             ${o.type==='gridfinity'?`${o.bins.map((bin,index)=>`<div class="stack-item"><div class="stack-head"><strong>Bin ${index+1}</strong><button type="button" onclick="removeOrganizerBin(${args},${index})">Remove</button></div><div class="grid two">${[['x','Column'],['y','Row'],['w','Width (cells)'],['d','Depth (cells)'],['h','Height (7 mm units)']].map(([key,label])=>`<div><label>${label}</label><input type="number" required min="1" max="${key==='h'?60:120}" value="${escapeHtml(bin[key])}" aria-label="Bin ${index+1} ${label}" onchange="changeOrganizerBin(${args},${index},'${key}',this.value)"></div>`).join('')}</div></div>`).join('')}<button type="button" onclick="addOrganizerBin(${args})">+ Add bin</button>`:''}
             <button type="button" onclick="requestOrganizerPreview()">Update fit preview</button>${fit?`<p class="hint">Inside: ${fit.width.toFixed(1)} x ${fit.depth.toFixed(1)} x ${fit.height.toFixed(1)} mm${fit.type==='gridfinity'?` &middot; ${fit.columns} x ${fit.rows} cells &middot; max ${fit.max_height_units}u<br>Edge gaps L/R/F/B: ${fit.edge_gaps.map(v=>v.toFixed(1)).join(' / ')} mm`:''}</p>${organizerDiagram(fit)}`:'<p class="hint">Update fit after changing cabinet dimensions or organizer settings.</p>'}`}
@@ -2212,7 +2222,7 @@ module KeroCabinet
             }
           }
           updateWoodFit();
-          const c={}; for(const id of ids) c[id]=['name','style','top_construction','bottom_construction','back_construction','drawer_slide','drawer_height_mode','worktop_material','worktop_construction','torsion_bottom_material','torsion_web_material','base_type'].includes(id)?document.getElementById(id).value:n(document.getElementById(id).value);
+          const c={}; for(const id of ids) c[id]=['name','cabinet_material','style','top_construction','bottom_construction','back_construction','drawer_slide','drawer_height_mode','worktop_construction','base_type'].includes(id)?document.getElementById(id).value:n(document.getElementById(id).value);
           c.caster_front_brakes=document.getElementById('caster_front_brakes').checked;
           c.worktop=document.getElementById('worktop').checked;
           c.toe_frame=document.getElementById('toe_frame').checked;
