@@ -30,6 +30,21 @@ class ModularTest < Minitest::Test
     assert_equal c,KeroCabinet.validate_config(JSON.parse(JSON.generate(c)))
     assert_equal 'freeform',KeroCabinet.validate_config(KeroCabinet.clone_defaults)['design_mode']
   end
+  def test_full_width_top_and_bottom_capture_shorter_sides
+    c,_instance,parts=build
+    assert_equal ['top_bottom_full','full'],c.values_at('construction','bottom_construction')
+    top=find(parts,'Top panel').bounds_mm
+    bottom=find(parts,'Bottom panel').bounds_mm
+    assert_equal [0.0,570.0], [top[0][0],top[1][0]].map { |v| v.round(5) }
+    assert_equal [0.0,570.0], [bottom[0][0],bottom[1][0]].map { |v| v.round(5) }
+    %w[Left\ side Right\ side].each do |name|
+      low,high=find(parts,name).bounds_mm
+      assert_in_delta bottom[1][2],low[2],0.001
+      assert_in_delta top[0][2],high[2],0.001
+      assert_in_delta 322,high[2]-low[2],0.001
+    end
+    assert_in_delta 506,find(parts,'Modular drawer 1 back rail').bounds_mm[1][0]-find(parts,'Modular drawer 1 back rail').bounds_mm[0][0],0.001
+  end
   def test_shell_and_every_drawer_fit_without_intersections
     layouts=[[],[{'start'=>1,'units'=>8}],Array.new(8) { |i| {'start'=>i+1,'units'=>1} },[{'start'=>2,'units'=>3},{'start'=>6,'units'=>2}]]
     layouts.each do |layout|

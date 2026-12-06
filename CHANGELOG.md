@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.26.1
+
+- Simplify modular drawer cards to one height-in-U dropdown; use up/down arrows for position and neighboring drawer swaps, with cards shown top to bottom.
+- Use full-width top and bottom panels in Modular cases, with the sides captured between them. Preserve exterior size, drawer clearance and channel positions.
+- Replace repeated per-channel preview rows with one proportional block per drawer, explicit front heights in millimetres, top/bottom labels and clearly marked empty space.
+
 ## 0.26.0
 
 - Add an optional Modular mode alongside existing Freeform cabinets: independent 570 x 552 x 346 mm cases, 12 mm stock, frameless inset single-front drawers and 6 mm vertical wood guides.
