@@ -1,5 +1,5 @@
 # frozen_string_literal: true
-# Kero Cabinet v0.26.3, SketchUp 2020+; all design inputs use millimetres.
+# Kero Cabinet v0.26.4, SketchUp 2020+; all design inputs use millimetres.
 require 'sketchup.rb'
 require 'json'
 require_relative 'updater'
@@ -9,7 +9,7 @@ module KeroCabinet
 
   %i[DICT VERSION DEFAULT DRAWER_SLIDES].each { |name| remove_const(name) if const_defined?(name, false) }
   DICT = 'kero_cabinet'.freeze
-  VERSION = '0.26.3'.freeze
+  VERSION = '0.26.4'.freeze
 
   DEFAULT = {
     'design_mode' => 'freeform',
@@ -465,7 +465,7 @@ module KeroCabinet
       {'start'=>row['start'],'units'=>row['units']}
     end
     # Reuse the common material and numeric validation, with a harmless empty bay.
-    c=validate_config(source.merge('design_mode'=>'freeform','width'=>570,'depth'=>552,'height'=>346,
+    c=validate_config(source.merge('design_mode'=>'freeform','width'=>582,'depth'=>552,'height'=>346,
       'panel'=>12,'back'=>12,'front'=>12,'drawer_thickness'=>12,'drawer_bottom'=>12,
       'frame'=>false,'style'=>'inset','gap'=>2,'double_sided'=>false,
       'construction'=>'top_bottom_full','top_construction'=>'full','bottom_construction'=>'full','back_construction'=>'full',
@@ -474,12 +474,12 @@ module KeroCabinet
       'worktop_construction'=>'torsion','torsion_height'=>60,'torsion_top'=>12,'torsion_bottom'=>12,'torsion_web'=>12,'torsion_spacing'=>300,
       'worktop_front_overhang'=>0,'worktop_rear_overhang'=>0,'worktop_left_overhang'=>0,'worktop_right_overhang'=>0,
       'drawer_slide'=>'wood_runner','drawer_height_mode'=>'fit','drawer_rear_gap'=>10,
-      'wood_runner_thickness'=>6,'wood_runner_width'=>20,'wood_channel_clearance'=>2,'wood_box_clearance'=>2,'wood_side_gap'=>2,
+      'wood_runner_thickness'=>12,'wood_runner_width'=>20,'wood_channel_clearance'=>2,'wood_box_clearance'=>2,'wood_side_gap'=>2,
       'bays'=>[{'kind'=>'open','weight'=>1,'doors'=>1,'drawers'=>1,'shelves'=>0}]))
     c['design_mode']='modular'
     c['modular_part']=part
     c['modular_drawers']=rows
-    c['modular_profile']='gridfinity12x12-570x552-12mm-40pitch-v1'
+    c['modular_profile']='gridfinity12x12-582x552-all12mm-40pitch-v2'
     c['height']=part=='module' ? 346 : part=='worktop' ? 60 : 98
     c
   end
@@ -508,11 +508,38 @@ module KeroCabinet
     end
   end
 
+  # Report labels are separate from assembly names used by the interior viewer.
+  def modular_cutlist_label(name,config)
+    return name unless config.is_a?(Hash) && config['design_mode']=='modular'
+    labels={'Bottom panel'=>'Case Top/Bottom','Top panel'=>'Case Top/Bottom',
+      'Left side'=>'Case Side','Right side'=>'Case Side','Back panel'=>'Case Back'}
+    return labels[name] if labels.key?(name)
+    return 'Drawer Guide' if name.match?(/\AModular fixed wood guide \d+ (?:left|right)\z/)
+    match=name.match(/\AModular drawer front (\d+)\z/)
+    if match
+      index=match[1].to_i-1
+      role='Front'
+    else
+      match=name.match(/\AModular drawer (\d+) (left side|right side|back rail|bottom)\z/)
+      return name unless match
+      return 'Drawer Bottom' if match[2]=='bottom'
+      index=match[1].to_i-1
+      role=match[2]=='back rail' ? 'Back' : 'Side'
+    end
+    row=config.fetch('modular_drawers',[])[index]
+    units=row.is_a?(Hash) ? row['units'] : nil
+    return name unless units.is_a?(Numeric) && units.finite? && units==units.to_i && units.between?(1,8)
+    "#{units.to_i}U Drawer #{role}"
+  end
+
   def generate_modular_parts(entities,c,model,preview:false)
     palette={}
     add=lambda do |name,role,x,y,z,sx,sy,sz|
       stock=role.is_a?(Hash) ? role : part_stock(name,role,c)
-      box(entities,name,stock,x,y,z,sx,sy,sz,palette) unless preview
+      unless preview
+        part=box(entities,name,stock,x,y,z,sx,sy,sz,palette)
+        part.set_attribute(DICT,'cutlist_name',modular_cutlist_label(name,c)) if part
+      end
     end
     case c['modular_part']
     when 'plinth'
@@ -524,24 +551,24 @@ module KeroCabinet
     else
       # Full-footprint caps enclose both sides and the back. The inside rear
       # plane stays at 540 mm, preserving the interchangeable drawer depth.
-      add.call('Bottom panel','Case',0,0,0,570,552,12)
-      add.call('Top panel','Case',0,0,334,570,552,12)
+      add.call('Bottom panel','Case',0,0,0,582,552,12)
+      add.call('Top panel','Case',0,0,334,582,552,12)
       add.call('Left side','Case',0,0,12,12,552,322)
-      add.call('Right side','Case',558,0,12,12,552,322)
-      add.call('Back panel','Back panel',12,540,12,546,12,322)
+      add.call('Right side','Case',570,0,12,12,552,322)
+      add.call('Back panel','Back panel',12,540,12,558,12,322)
       # The floor supports channel 1. Every other channel is cut between
       # identical fixed guide segments, even when no drawer occupies it.
       slots=8.times.map { |i| [12.0+40*i,26.0+40*i] }
-      generate_wood_guides(add,c,'Modular',12,558,12,558,12,334,slots,12,518)
+      generate_wood_guides(add,c,'Modular',12,570,12,570,12,334,slots,12,518)
       c['modular_drawers'].each_with_index do |row,index|
         base=12.0+40*(row['start']-1)
         height=40.0*row['units']
         tag="Modular drawer #{index+1}"
-        add.call("Modular drawer front #{index+1}",'Door / drawer front',14,0,base+1,542,12,height-2)
-        add.call("#{tag} bottom",'Drawer box',14,12,base,542,518,12)
-        add.call("#{tag} left side",'Drawer box',20,12,base+12,12,518,height-15)
-        add.call("#{tag} right side",'Drawer box',538,12,base+12,12,518,height-15)
-        add.call("#{tag} back rail",'Drawer box',32,518,base+12,506,12,height-15)
+        add.call("Modular drawer front #{index+1}",'Door / drawer front',14,0,base+1,554,12,height-2)
+        add.call("#{tag} bottom",'Drawer box',14,12,base,554,518,12)
+        add.call("#{tag} left side",'Drawer box',26,12,base+12,12,518,height-15)
+        add.call("#{tag} right side",'Drawer box',544,12,base+12,12,518,height-15)
+        add.call("#{tag} back rail",'Drawer box',38,518,base+12,506,12,height-15)
       end
     end
     []
@@ -2035,7 +2062,7 @@ module KeroCabinet
       </style>
       </head>
       <body>
-      <header class="editor-header"><div><h1>Kero Cabinet</h1><p>Design your cabinet. Fine-tune only what you need.</p></div><span class="version-tag">v0.26.3 &middot; mm</span></header>
+      <header class="editor-header"><div><h1>Kero Cabinet</h1><p>Design your cabinet. Fine-tune only what you need.</p></div><span class="version-tag">v0.26.4 &middot; mm</span></header>
       <p id="linked-notice" class="linked-notice" hidden></p>
       <section class="section" style="margin:14px 18px"><label for="design_mode">Design mode</label><select id="design_mode" onchange="updateDesignMode()"><option value="freeform">Freeform cabinet</option><option value="modular">Modular system - 12 x 12 Gridfinity standard</option></select></section>
       <nav id="freeform-tabs" class="editor-tabs" role="tablist" aria-label="Cabinet settings">
@@ -2051,9 +2078,9 @@ module KeroCabinet
           <div class="grid two">
             <div><label for="modular-name">Object name</label><input id="modular-name" type="text" maxlength="80"></div>
             <div><label for="modular-material">Sheet material</label><input id="modular-material" type="text" maxlength="60" list="sheet-materials"></div>
-            <div class="name-field"><label for="modular_part">Create</label><select id="modular_part" onchange="renderModular()"><option value="module">Independent module - 570 W x 552 D x 346 H</option><option value="plinth">Separate sheet toe kick - 98 H</option><option value="casters">Separate caster set - 98 mounting height</option><option value="worktop">Separate torsion worktop - 60 H</option></select></div>
+            <div class="name-field"><label for="modular_part">Create</label><select id="modular_part" onchange="renderModular()"><option value="module">Independent module - 582 W x 552 D x 346 H</option><option value="plinth">Separate sheet toe kick - 98 H</option><option value="casters">Separate caster set - 98 mounting height</option><option value="worktop">Separate torsion worktop - 60 H</option></select></div>
           </div>
-          <p class="hint">Drawer interior: 506 x 506 mm, fitting a 504 x 504 mm (12 x 12) Gridfinity grid with 1 mm edge clearance. Gridfinity profiles and printable baseplates are not generated. 12 mm case and drawer stock. Frameless, inset, 6 mm wood guides and eight channels at 40 mm pitch. All modules have the same channels, including empty positions. Each object is created separately at the model origin; use Move/Copy to arrange it.</p>
+          <p class="hint">Drawer interior: 506 x 506 mm, fitting a 504 x 504 mm (12 x 12) Gridfinity grid with 1 mm edge clearance. Gridfinity profiles and printable baseplates are not generated. One 12 mm sheet thickness for the case, drawers and guides. Frameless, inset, 12 mm wood guides and eight channels at 40 mm pitch. All modules have the same channels, including empty positions. Each object is created separately at the model origin; use Move/Copy to arrange it.</p>
           <div id="modular-layout"><h3>Drawer positions</h3><p class="hint">Shown like the cabinet: top at the top, bottom at the bottom. Each block is one drawer. Choose only the height in U (1U = 40 mm). Use the up/down arrows to change position or swap neighboring drawers. Changing height arranges drawers from the bottom in their current order. The total cannot exceed 8U. Fronts leave a 2 mm gap. Empty levels stay available for later drawers.</p>
             <div id="modular-preview" aria-label="Drawer layout, top to bottom"></div>
             <div id="modular-rows"></div>
@@ -2279,7 +2306,7 @@ module KeroCabinet
           const used=modularUsedUnits(),error=modularLayoutError();
           document.getElementById('modular-capacity').textContent=`${used} / 8U used / ${Math.max(0,8-used)}U available`;
           document.getElementById('modular-add-drawer').disabled=!!error||used>=8||modularDrawers.length>=8;
-          document.getElementById('modular-part-hint').textContent=part==='module'?'External size: 570 W x 552 D x 346 H mm. No integrated base or worktop.':part==='plinth'?'98 mm high, four-sided sheet plinth with a recessed front. Place the module bottom at Z = 98 mm.':part==='casters'?'Four 75 mm wheels with 98 mm mounting height and 65 x 65 mm plates. Attach under the module floor; place its bottom at Z = 98 mm.':'570 x 552 x 60 mm torsion box: 12 mm skins and webs, 36 mm internal web height. Created at Z = 0; place above the modules.';
+          document.getElementById('modular-part-hint').textContent=part==='module'?'External size: 582 W x 552 D x 346 H mm. No integrated base or worktop.':part==='plinth'?'98 mm high, four-sided sheet plinth with a recessed front. Place the module bottom at Z = 98 mm.':part==='casters'?'Four 75 mm wheels with 98 mm mounting height and 65 x 65 mm plates. Attach under the module floor; place its bottom at Z = 98 mm.':'582 x 552 x 60 mm torsion box: 12 mm skins and webs, 36 mm internal web height. Created at Z = 0; place above the modules.';
           if(document.getElementById('design_mode').value==='modular')updateSummary();
         }
         function updateDesignMode(){
@@ -2481,7 +2508,7 @@ module KeroCabinet
         function updateSummary(){
           if(document.getElementById('design_mode').value==='modular'){
             const part=document.getElementById('modular_part').value;
-            document.getElementById('editor-summary').textContent=`Modular / 570 W x 552 D x ${part==='module'?346:part==='worktop'?60:98} H mm / ${part==='module'?modularDrawers.length+' drawers / 40 mm pitch':part}`;
+            document.getElementById('editor-summary').textContent=`Modular / 582 W x 552 D x ${part==='module'?346:part==='worktop'?60:98} H mm / ${part==='module'?modularDrawers.length+' drawers / 40 mm pitch':part}`;
             return;
           }
           const value=id=>document.getElementById(id).value;
@@ -2639,7 +2666,7 @@ module KeroCabinet
     initial = scope == :selected && model.respond_to?(:edit_transform) ? model.edit_transform : Geom::Transformation.new
     grouped = {}
     walk = nil
-    walk = lambda do |items, parent, path|
+    walk = lambda do |items, parent, path, config|
       items.each do |item|
         next unless cutlist_container?(item)
         definition = item.definition
@@ -2669,13 +2696,25 @@ module KeroCabinet
           key = [material, thickness, width, length]
           row = grouped[key] ||= {material: material, thickness: thickness, width: width, length: length, quantity: 0, names: []}
           row[:quantity] += 1
-          row[:names] << name unless row[:names].include?(name)
+          label=item.get_attribute(DICT,'cutlist_name').to_s
+          label=modular_cutlist_label(name,config) if label.empty?
+          row[:names] << label unless row[:names].include?(label)
         else
-          walk.call(definition.entities.to_a, transform, path + [definition])
+          child_config=config
+          raw=definition.get_attribute(DICT,'config') || item.get_attribute(DICT,'config')
+          if raw.is_a?(String)
+            begin
+              parsed=JSON.parse(raw)
+              child_config=parsed if parsed.is_a?(Hash)
+            rescue JSON::ParserError
+              # Invalid metadata must not prevent reporting measurable geometry.
+            end
+          end
+          walk.call(definition.entities.to_a, transform, path + [definition],child_config)
         end
       end
     end
-    walk.call(roots, initial, [])
+    walk.call(roots, initial, [],nil)
     grouped.values.sort_by { |row| [row[:material], row[:thickness], -row[:length], -row[:width]] }
   end
 

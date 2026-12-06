@@ -43,12 +43,40 @@ class NativeCutlistTest < Minitest::Test
       wrap(entities.instances)
     end
     rows=report(roots)
-    assert_equal [6.0,12.0],rows.map { |row| row[:thickness] }.uniq.sort
+    assert_equal [12.0],rows.map { |row| row[:thickness] }.uniq.sort
     assert_equal 54,rows.sum { |row| row[:quantity] } # 41 module + 4 plinth + 9 torsion parts.
-    assert_equal 16,rows.select { |row| row[:thickness]==6 }.sum { |row| row[:quantity] }
-    bottom=rows.find { |row| row[:names].include?('Modular drawer 1 bottom') }
-    assert_equal [12.0,518.0,542.0,4],bottom.values_at(:thickness,:width,:length,:quantity)
+    assert_equal 54,rows.select { |row| row[:thickness]==12 }.sum { |row| row[:quantity] }
+    bottom=rows.find { |row| row[:names].include?('Drawer Bottom') }
+    assert_equal [12.0,518.0,554.0,4],bottom.values_at(:thickness,:width,:length,:quantity)
     refute rows.any? { |row| row[:material].include?('Hardware') }
+  end
+  def test_short_modular_labels_work_for_existing_geometry_and_csv_without_regeneration
+    c=KeroCabinet.validate_config(KeroCabinet.clone_defaults.merge('design_mode'=>'modular',
+      'modular_drawers'=>[{'start'=>1,'units'=>1},{'start'=>2,'units'=>2},{'start'=>4,'units'=>2},{'start'=>6,'units'=>3}]))
+    entities=MockEntities.new
+    KeroCabinet.generate_parts(entities,c,@model)
+    root=wrap(entities.instances)
+    root.definition.set_attribute(KeroCabinet::DICT,'config',JSON.generate(c))
+    modern=report([root])
+    names=modern.flat_map { |row| row[:names] }
+    assert_includes names,'1U Drawer Side'
+    assert_includes names,'2U Drawer Back'
+    assert_includes names,'3U Drawer Front'
+    assert_includes names,'Case Top/Bottom'
+    assert_equal 1,names.count('Drawer Bottom')
+    sides=modern.find { |row| row[:names]==['2U Drawer Side'] }
+    assert_equal 4,sides[:quantity]
+    guide_names=modern.select { |row| row[:names].include?('Drawer Guide') }.flat_map { |row| row[:names] }
+    assert guide_names.all? { |name| name=='Drawer Guide' }
+    original=entities.instances.map { |item| [item.name,item.transformation.to_a] }
+    entities.instances.each { |item| item.set_attribute(KeroCabinet::DICT,'cutlist_name','') }
+    legacy=report([root])
+    assert_equal modern,legacy
+    assert_equal original,entities.instances.map { |item| [item.name,item.transformation.to_a] }
+    csv=KeroCabinet.cutlist_csv(legacy)
+    assert_includes csv,'2U Drawer Side'
+    refute_includes csv,'Modular fixed wood guide'
+    refute_includes csv,'Modular drawer 1'
   end
   def test_groups_sizes_names_and_quantity_from_actual_scaled_stock
     rows=report(@parts.instances)

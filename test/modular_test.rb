@@ -24,8 +24,8 @@ class ModularTest < Minitest::Test
     before=JSON.generate(source)
     c=KeroCabinet.validate_config(source)
     assert_equal before,JSON.generate(source)
-    assert_equal [570,552,346],c.values_at('width','depth','height')
-    assert_equal [12,12,12,12,12],c.values_at('panel','back','front','drawer_thickness','drawer_bottom')
+    assert_equal [582,552,346],c.values_at('width','depth','height')
+    assert_equal [12,12,12,12,12,12],c.values_at('panel','back','front','drawer_thickness','drawer_bottom','wood_runner_thickness')
     assert_equal ['inset',false,false,'none',false,'wood_runner'],c.values_at('style','frame','double_sided','base_type','worktop','drawer_slide')
     assert_equal c,KeroCabinet.validate_config(JSON.parse(JSON.generate(c)))
     assert_equal 'freeform',KeroCabinet.validate_config(KeroCabinet.clone_defaults)['design_mode']
@@ -35,8 +35,8 @@ class ModularTest < Minitest::Test
     assert_equal ['top_bottom_full','full'],c.values_at('construction','bottom_construction')
     top=find(parts,'Top panel').bounds_mm
     bottom=find(parts,'Bottom panel').bounds_mm
-    assert_equal [0.0,570.0], [top[0][0],top[1][0]].map { |v| v.round(5) }
-    assert_equal [0.0,570.0], [bottom[0][0],bottom[1][0]].map { |v| v.round(5) }
+    assert_equal [0.0,582.0], [top[0][0],top[1][0]].map { |v| v.round(5) }
+    assert_equal [0.0,582.0], [bottom[0][0],bottom[1][0]].map { |v| v.round(5) }
     %w[Left\ side Right\ side].each do |name|
       low,high=find(parts,name).bounds_mm
       assert_in_delta bottom[1][2],low[2],0.001
@@ -47,7 +47,7 @@ class ModularTest < Minitest::Test
     assert_in_delta 552,bottom[1][1]-bottom[0][1],0.001
     back=find(parts,'Back panel').bounds_mm
     [12,540,12].zip(back[0]).each { |expected,actual| assert_in_delta expected,actual,0.001 }
-    [558,552,334].zip(back[1]).each { |expected,actual| assert_in_delta expected,actual,0.001 }
+    [570,552,334].zip(back[1]).each { |expected,actual| assert_in_delta expected,actual,0.001 }
     assert_in_delta 506,find(parts,'Modular drawer 1 back rail').bounds_mm[1][0]-find(parts,'Modular drawer 1 back rail').bounds_mm[0][0],0.001
   end
   def test_shell_and_every_drawer_fit_without_intersections
@@ -55,7 +55,8 @@ class ModularTest < Minitest::Test
     layouts.each do |layout|
       c,instance,parts=build('modular_drawers'=>layout)
       assert_equal [0,0,0],3.times.map { |axis| parts.map { |part| part.bounds_mm[0][axis] }.min.round(6) }
-      assert_equal [570,552,346],3.times.map { |axis| parts.map { |part| part.bounds_mm[1][axis] }.max.round(6) }
+      assert_equal [582,552,346],3.times.map { |axis| parts.map { |part| part.bounds_mm[1][axis] }.max.round(6) }
+      assert_equal ['12 mm Sheet'],parts.map { |p| p.material.name }.uniq
       assert_equal 16,parts.count { |p| p.name.include?('fixed wood guide') }
       assert_equal 5*layout.length,parts.count { |p| p.name.start_with?('Modular drawer') }
       parts.combination(2) { |a,b| refute overlap?(a,b),"#{a.name} intersects #{b.name}" }
@@ -85,6 +86,20 @@ class ModularTest < Minitest::Test
         parts.combination(2) { |a,b| refute overlap?(a,b),"#{units}U at #{start}: #{a.name}/#{b.name}" }
       end
     end
+  end
+  def test_all_12_mm_guides_preserve_side_clearance_and_bottom_bearing
+    c,_instance,parts=build
+    guide=find(parts,'Modular fixed wood guide 2 left').bounds_mm
+    side=find(parts,'Modular drawer 2 left side').bounds_mm
+    bottom=find(parts,'Modular drawer 2 bottom').bounds_mm
+    assert_in_delta 12,guide[1][0]-guide[0][0],0.001
+    assert_in_delta 2,side[0][0]-guide[1][0],0.001
+    assert_in_delta 10,guide[1][0]-bottom[0][0],0.001
+    legacy=c.merge('width'=>570,'wood_runner_thickness'=>6,'modular_profile'=>'gridfinity12x12-570x552-12mm-40pitch-v1')
+    updated=KeroCabinet.validate_config(legacy)
+    assert_equal [582,12],updated.values_at('width','wood_runner_thickness')
+    assert_equal c['modular_drawers'],updated['modular_drawers']
+    assert_equal 'gridfinity12x12-582x552-all12mm-40pitch-v2',updated['modular_profile']
   end
   def test_guides_do_not_depend_on_drawer_contents_or_empty_channels
     _c,_instance,empty=build('modular_drawers'=>[])
@@ -127,7 +142,7 @@ class ModularTest < Minitest::Test
         assert parts.all? { |p| p.material.name=='Caster Hardware' }
       else
         parts.combination(2) { |a,b| refute overlap?(a,b),"#{a.name}/#{b.name}" }
-        assert parts.all? { |p| [6,12].any? { |t| p.material.name.start_with?("#{t} mm") } }
+        assert parts.all? { |p| [12].any? { |t| p.material.name.start_with?("#{t} mm") } }
       end
       assert_equal c,KeroCabinet.validate_config(JSON.parse(JSON.generate(c)))
     end

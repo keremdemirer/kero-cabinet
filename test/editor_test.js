@@ -158,7 +158,7 @@ const freeformDraft=JSON.stringify(context.collectConfig().bays);
 elements.design_mode.value='modular';context.updateDesignMode();
 assert(!elements['modular-editor'].hidden);assert(elements['freeform-tabs'].hidden);
 for(const key of ['size','layout','build','base','worktop'])assert(elements['panel-'+key].hidden);
-assert(elements['editor-summary'].textContent.includes('570 W x 552 D x 346 H'));
+assert(elements['editor-summary'].textContent.includes('582 W x 552 D x 346 H'));
 assert(elements['modular-preview'].innerHTML.includes('Levels 7&ndash;8'));
 assert.equal((elements['modular-preview'].innerHTML.match(/class="modular-drawer-block"/g)||[]).length,4);
 assert(elements['modular-preview'].innerHTML.includes('78 mm front'));

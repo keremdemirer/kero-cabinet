@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.26.4
+
+- Use concise modular cut-list labels such as 1U Drawer Side, 2U Drawer Back and Drawer Guide in HTML, print and CSV. Group shared drawer bottoms and case top/bottom labels without changing quantities, blank sizes or interior-view assembly names. Existing modular objects use saved layout metadata for labels without regeneration.
+
+- Use 12 mm stock for all modular sheet parts, including vertical drawer guides. Enlarge the module, base and worktop width to 582 mm while retaining 552 mm depth, 346 mm case height, eight 40 mm steps and 506 x 506 mm clear drawer interiors for 12 x 12 Gridfinity.
+- Widen drawer fronts/bottoms by 12 mm and preserve 2 mm side clearance with 10 mm bottom bearing. Combine all modular sheet pieces under the same 12 mm material in cut lists and sheet packing.
+- Regenerating or migrating older modular objects adopts the new profile; neighboring placements need checking after the 12 mm footprint increase.
+
 ## 0.26.3
 
 - Show used and available modular U capacity; disable drawer heights exceeding the 8U total and disable Add drawer when full.
