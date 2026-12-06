@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.26.3
+
+- Show used and available modular U capacity; disable drawer heights exceeding the 8U total and disable Add drawer when full.
+- Reflow drawer positions in their current order after height changes, preventing stale channel overlaps in layouts such as 4U + 2U + 1U + 1U. Reject invalid edits without changing the valid draft and recover older overlapping drafts when their heights fit.
+
 ## 0.26.2
 
 - Extend Modular top and bottom panels across the complete 570 x 552 mm footprint. Capture the back between the sides and both caps, preserving the inside rear plane and Gridfinity drawer clearance.

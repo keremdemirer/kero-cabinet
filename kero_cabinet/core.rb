@@ -1,5 +1,5 @@
 # frozen_string_literal: true
-# Kero Cabinet v0.26.2, SketchUp 2020+; all design inputs use millimetres.
+# Kero Cabinet v0.26.3, SketchUp 2020+; all design inputs use millimetres.
 require 'sketchup.rb'
 require 'json'
 require_relative 'updater'
@@ -9,7 +9,7 @@ module KeroCabinet
 
   %i[DICT VERSION DEFAULT DRAWER_SLIDES].each { |name| remove_const(name) if const_defined?(name, false) }
   DICT = 'kero_cabinet'.freeze
-  VERSION = '0.26.2'.freeze
+  VERSION = '0.26.3'.freeze
 
   DEFAULT = {
     'design_mode' => 'freeform',
@@ -2035,7 +2035,7 @@ module KeroCabinet
       </style>
       </head>
       <body>
-      <header class="editor-header"><div><h1>Kero Cabinet</h1><p>Design your cabinet. Fine-tune only what you need.</p></div><span class="version-tag">v0.26.2 &middot; mm</span></header>
+      <header class="editor-header"><div><h1>Kero Cabinet</h1><p>Design your cabinet. Fine-tune only what you need.</p></div><span class="version-tag">v0.26.3 &middot; mm</span></header>
       <p id="linked-notice" class="linked-notice" hidden></p>
       <section class="section" style="margin:14px 18px"><label for="design_mode">Design mode</label><select id="design_mode" onchange="updateDesignMode()"><option value="freeform">Freeform cabinet</option><option value="modular">Modular system - 12 x 12 Gridfinity standard</option></select></section>
       <nav id="freeform-tabs" class="editor-tabs" role="tablist" aria-label="Cabinet settings">
@@ -2054,10 +2054,11 @@ module KeroCabinet
             <div class="name-field"><label for="modular_part">Create</label><select id="modular_part" onchange="renderModular()"><option value="module">Independent module - 570 W x 552 D x 346 H</option><option value="plinth">Separate sheet toe kick - 98 H</option><option value="casters">Separate caster set - 98 mounting height</option><option value="worktop">Separate torsion worktop - 60 H</option></select></div>
           </div>
           <p class="hint">Drawer interior: 506 x 506 mm, fitting a 504 x 504 mm (12 x 12) Gridfinity grid with 1 mm edge clearance. Gridfinity profiles and printable baseplates are not generated. 12 mm case and drawer stock. Frameless, inset, 6 mm wood guides and eight channels at 40 mm pitch. All modules have the same channels, including empty positions. Each object is created separately at the model origin; use Move/Copy to arrange it.</p>
-          <div id="modular-layout"><h3>Drawer positions</h3><p class="hint">Shown like the cabinet: top at the top, bottom at the bottom. Each block is one drawer. Choose only the height in U (1U = 40 mm). Use the up/down arrows to change position or swap neighboring drawers. Fronts leave a 2 mm gap. Empty levels stay available for later drawers.</p>
+          <div id="modular-layout"><h3>Drawer positions</h3><p class="hint">Shown like the cabinet: top at the top, bottom at the bottom. Each block is one drawer. Choose only the height in U (1U = 40 mm). Use the up/down arrows to change position or swap neighboring drawers. Changing height arranges drawers from the bottom in their current order. The total cannot exceed 8U. Fronts leave a 2 mm gap. Empty levels stay available for later drawers.</p>
             <div id="modular-preview" aria-label="Drawer layout, top to bottom"></div>
             <div id="modular-rows"></div>
-            <button type="button" class="ghost" onclick="addModularDrawer()">+ Add drawer</button>
+            <p id="modular-capacity" class="hint" aria-live="polite"></p>
+            <button id="modular-add-drawer" type="button" class="ghost" onclick="addModularDrawer()">+ Add drawer</button>
             <p id="modular-error" class="error" role="status"></p>
           </div>
           <p id="modular-part-hint" class="hint"></p>
@@ -2204,6 +2205,9 @@ module KeroCabinet
         document.getElementById('modular-bench-tools').hidden=!!initial._editing;
         let modularDrawers=JSON.parse(JSON.stringify(initial.modular_drawers||[]));
         function modularLayoutError(){
+          if(modularDrawers.length>8)return 'The module supports at most eight drawers and 8U total.';
+          const total=modularDrawers.reduce((sum,row)=>sum+Number(row.units),0);
+          if(total>8)return `This layout needs ${total}U. The module holds 8U.`;
           const used=new Set();
           for(let i=0;i<modularDrawers.length;i++){
             const row=modularDrawers[i];
@@ -2212,7 +2216,20 @@ module KeroCabinet
           }
           return '';
         }
-        function changeModularDrawer(i,key,value){modularDrawers[i][key]=Number(value);renderModular();}
+        function modularUsedUnits(){return modularDrawers.reduce((sum,row)=>sum+row.units,0);}
+        function repackModularDrawers(){
+          let start=1;
+          modularDrawers.map((row,i)=>({row,i})).sort((a,b)=>a.row.start-b.row.start||a.i-b.i).forEach(({row})=>{row.start=start;start+=row.units;});
+        }
+        function changeModularDrawer(i,key,value){
+          const units=Number(value),row=modularDrawers[i];
+          if(!row||key!=='units'||!Number.isInteger(units)||units<1||units>8){showError('Drawer height must be a whole number from 1U to 8U.');renderModular();return;}
+          const total=modularUsedUnits()-row.units+units;
+          if(total>8){showError(`This change needs ${total}U. The module holds 8U; reduce another drawer first.`);renderModular();return;}
+          row.units=units;
+          repackModularDrawers();
+          showError('');renderModular();
+        }
         function moveModularDrawer(i,direction){
           if(modularLayoutError())return showError('Resolve the drawer heights before moving drawers.');
           const row=modularDrawers[i],next=row.start+direction;
@@ -2227,6 +2244,7 @@ module KeroCabinet
         }
         function removeModularDrawer(i){modularDrawers.splice(i,1);renderModular();}
         function addModularDrawer(){
+          if(modularLayoutError())return showError('Resolve the drawer layout before adding a drawer.');
           if(modularDrawers.length>=8)return showError('A module supports up to eight drawers.');
           const start=Array.from({length:8},(_,i)=>i+1).find(slot=>!modularDrawers.some(row=>slot>=row.start&&slot<row.start+row.units));
           if(!start)return showError('No empty channels. Remove or shorten a drawer first.');
@@ -2255,9 +2273,12 @@ module KeroCabinet
         function renderModular(){
           const part=document.getElementById('modular_part').value;
           document.getElementById('modular-layout').hidden=part!=='module';
-          document.getElementById('modular-rows').innerHTML=modularDrawers.map((row,i)=>({row,i})).sort((a,b)=>b.row.start-a.row.start).map(({row,i})=>`<div class="stack-item"><div class="stack-head"><strong>Drawer ${i+1} / ${row.units*40-2} mm front</strong><div class="stack-actions"><button type="button" aria-label="Move drawer up" onclick="moveModularDrawer(${i},1)" ${row.start+row.units>=9?'disabled':''}>&uarr;</button><button type="button" aria-label="Move drawer down" onclick="moveModularDrawer(${i},-1)" ${row.start<=1?'disabled':''}>&darr;</button><button type="button" aria-label="Remove drawer" onclick="removeModularDrawer(${i})">Remove</button></div></div><div><label>Height (U)</label><select aria-label="Drawer height in U" onchange="changeModularDrawer(${i},'units',this.value)">${Array.from({length:8},(_,j)=>`<option value="${j+1}" ${row.units===j+1?'selected':''}>${j+1}U</option>`).join('')}</select></div></div>`).join('');
+          document.getElementById('modular-rows').innerHTML=modularDrawers.map((row,i)=>({row,i})).sort((a,b)=>b.row.start-a.row.start).map(({row,i})=>`<div class="stack-item"><div class="stack-head"><strong>Drawer ${i+1} / ${row.units*40-2} mm front</strong><div class="stack-actions"><button type="button" aria-label="Move drawer up" onclick="moveModularDrawer(${i},1)" ${row.start+row.units>=9?'disabled':''}>&uarr;</button><button type="button" aria-label="Move drawer down" onclick="moveModularDrawer(${i},-1)" ${row.start<=1?'disabled':''}>&darr;</button><button type="button" aria-label="Remove drawer" onclick="removeModularDrawer(${i})">Remove</button></div></div><div><label>Height (U)</label><select aria-label="Drawer height in U" onchange="changeModularDrawer(${i},'units',this.value)">${Array.from({length:8},(_,j)=>`<option value="${j+1}" ${row.units===j+1?'selected':''} ${modularUsedUnits()-row.units+j+1>8?'disabled':''}>${j+1}U</option>`).join('')}</select></div></div>`).join('');
           document.getElementById('modular-preview').innerHTML=modularPreviewHtml();
           document.getElementById('modular-error').textContent=modularLayoutError();
+          const used=modularUsedUnits(),error=modularLayoutError();
+          document.getElementById('modular-capacity').textContent=`${used} / 8U used / ${Math.max(0,8-used)}U available`;
+          document.getElementById('modular-add-drawer').disabled=!!error||used>=8||modularDrawers.length>=8;
           document.getElementById('modular-part-hint').textContent=part==='module'?'External size: 570 W x 552 D x 346 H mm. No integrated base or worktop.':part==='plinth'?'98 mm high, four-sided sheet plinth with a recessed front. Place the module bottom at Z = 98 mm.':part==='casters'?'Four 75 mm wheels with 98 mm mounting height and 65 x 65 mm plates. Attach under the module floor; place its bottom at Z = 98 mm.':'570 x 552 x 60 mm torsion box: 12 mm skins and webs, 36 mm internal web height. Created at Z = 0; place above the modules.';
           if(document.getElementById('design_mode').value==='modular')updateSummary();
         }
@@ -2530,6 +2551,7 @@ module KeroCabinet
           window.sketchup.submit(JSON.stringify(c));
         }
         document.addEventListener('change',()=>{updateWoodFit();organizerFits={};organizerRevision++;renderBays();});
+        if(modularLayoutError()&&modularDrawers.length<=8&&modularDrawers.every(row=>Number.isInteger(row.units)&&row.units>=1&&row.units<=8)&&modularUsedUnits()<=8)repackModularDrawers();
         updateAccess();updateFrame();updateConstruction();updateDrawerHardware();updateWorktop();updateToeKick();renderBays();updateSummary();updateDesignMode();
       </script>
       </body>

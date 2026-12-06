@@ -165,19 +165,24 @@ assert(elements['modular-preview'].innerHTML.includes('78 mm front'));
 assert(!elements['modular-preview'].innerHTML.includes('2U'));
 assert(elements['modular-preview'].innerHTML.indexOf('Drawer 4')<elements['modular-preview'].innerHTML.indexOf('Drawer 1'));
 context.submitConfig();assert.equal(submitted.design_mode,'modular');assert.equal(submitted.modular_drawers.length,4);
-context.changeModularDrawer(0,'units','3');submitted=null;context.submitConfig();assert.equal(submitted,null);assert(elements.error.textContent.includes('overlap'));
+assert.equal(elements['modular-capacity'].textContent,'8 / 8U used / 0U available');
+assert(elements['modular-add-drawer'].disabled);
+const fullBefore=JSON.stringify(context.collectConfig().modular_drawers);
+context.changeModularDrawer(0,'units','3');assert(elements.error.textContent.includes('9U'));
+assert.equal(JSON.stringify(context.collectConfig().modular_drawers),fullBefore);
+assert(elements['modular-rows'].innerHTML.includes('disabled>3U</option>'));
 context.changeModularDrawer(0,'units','1');context.moveModularDrawer(0,1);
-assert.equal(context.collectConfig().modular_drawers[0].start,2);
-context.moveModularDrawer(0,1);assert.equal(context.collectConfig().modular_drawers[0].start,4);
-assert.equal(context.collectConfig().modular_drawers[1].start,2);
-context.moveModularDrawer(0,-1);assert.equal(context.collectConfig().modular_drawers[0].start,2);
-assert.equal(context.collectConfig().modular_drawers[1].start,3);
+assert.equal(context.collectConfig().modular_drawers[0].start,3);
+assert.equal(context.collectConfig().modular_drawers[1].start,1);
+context.moveModularDrawer(0,1);assert.equal(context.collectConfig().modular_drawers[0].start,5);
+context.moveModularDrawer(0,-1);assert.equal(context.collectConfig().modular_drawers[0].start,3);
+assert.equal(context.collectConfig().modular_drawers[1].start,1);
 assert(!elements['modular-rows'].innerHTML.includes('Starting level'));
 assert.equal((elements['modular-rows'].innerHTML.match(/<select /g)||[]).length,4);
 assert(elements['modular-rows'].innerHTML.includes('>2U</option>'));
 assert(elements['modular-rows'].innerHTML.indexOf('Drawer 4')<elements['modular-rows'].innerHTML.indexOf('Drawer 1'));
 context.removeModularDrawer(0);assert(elements['modular-preview'].innerHTML.includes('Empty space'));context.addModularDrawer();
-assert.equal(context.collectConfig().modular_drawers.at(-1).start,1);
+assert.equal(context.collectConfig().modular_drawers.at(-1).start,3);
 let benchRequest;context.window.sketchup.modular_bench=raw=>{benchRequest=JSON.parse(raw);};
 elements['modular-bench-base'].value='casters';context.submitModularBench();assert.equal(benchRequest.base,'casters');assert.equal(benchRequest.config.design_mode,'modular');
 for(const part of ['plinth','casters','worktop']){
@@ -194,3 +199,27 @@ vm.runInContext(script.replace(JSON.stringify(initial),JSON.stringify(saved)),re
 assert(!elements['modular-editor'].hidden);assert(elements['modular-bench-tools'].hidden);
 reopened.submitConfig();assert.equal(submitted.name,'Saved module');assert.deepStrictEqual(submitted.modular_drawers,[{start:3,units:4}]);
 console.log('Modular profile, mode switching, saved layouts, occupied channels, moves and separate bench assembly passed.');
+
+// User regression: 4U + 2U + 1U + 1U fits without stale start positions.
+elements.modular_part.value='module';reopened.renderModular();
+reopened.changeModularDrawer(0,'units',4);
+reopened.addModularDrawer();reopened.addModularDrawer();reopened.addModularDrawer();
+reopened.changeModularDrawer(1,'units',2);
+const packed=reopened.collectConfig().modular_drawers;
+assert.equal(packed.reduce((sum,row)=>sum+row.units,0),8);
+const occupied=packed.flatMap(row=>Array.from({length:row.units},(_,j)=>row.start+j));
+assert.equal(new Set(occupied).size,8);
+assert.equal(reopened.modularLayoutError(),'');
+assert(elements['modular-add-drawer'].disabled);
+for(const bad of [0,9,1.5,'bad']){const before=JSON.stringify(reopened.collectConfig().modular_drawers);reopened.changeModularDrawer(0,'units',bad);assert.equal(JSON.stringify(reopened.collectConfig().modular_drawers),before);}
+console.log('8U capacity, rejected edits, resize reflow and 4+2+1+1 layout regression passed.');
+
+// Recover the previously reported overlapping starts when heights total exactly 8U.
+const overlapping=Object.assign({},initial,{design_mode:'modular',modular_part:'module',modular_drawers:[{start:1,units:4},{start:3,units:2},{start:5,units:1},{start:7,units:1}]});
+const repaired=vm.createContext({document,window:{sketchup:{submit(raw){submitted=JSON.parse(raw);}}},console});
+vm.runInContext(script.replace(JSON.stringify(initial),JSON.stringify(overlapping)),repaired);
+assert.equal(repaired.modularLayoutError(),'');
+assert.deepStrictEqual(JSON.parse(JSON.stringify(repaired.collectConfig().modular_drawers)),[{start:1,units:4},{start:5,units:2},{start:7,units:1},{start:8,units:1}]);
+assert.equal((elements['modular-preview'].innerHTML.match(/class="modular-drawer-block"/g)||[]).length,4);
+repaired.submitConfig();assert.equal(submitted.modular_drawers.length,4);
+console.log('Older overlapping starts recover on opening without changing drawer heights or order.');
