@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.25.3
+
+- Build a closed four-sided sheet-stock toe kick when the timber support frame is disabled, using cabinet material and case thickness.
+- Add full-height front-to-back support panels at bay boundaries and a maximum 600 mm center spacing; merge nearby front/rear boundaries on double-sided cabinets.
+- Count all plinth parts in cut lists, sheet layouts and pricing. Preserve total height, default timber-frame behavior, No base, Casters and zero-toe behavior.
+- Existing cabinets adopt the new sheet plinth when regenerated or explicitly migrated.
+
+
 ## 0.25.2
 
 - Choose one cabinet sheet material in Build for casework, fronts, drawer boxes, dividers and integrated worktops. Keep individual thickness settings; timber/hardware remain separate.

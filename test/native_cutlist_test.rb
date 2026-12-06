@@ -129,6 +129,21 @@ class NativeCutlistTest < Minitest::Test
     KeroCabinet.box(@parts,'Plywood worktop',{name:'18 mm Plywood Sheet',base:[1,1,18],type:'sheet'},0,0,0,500,800,18,{})
     assert_equal 2,report(@parts.instances).length
   end
+  def test_sheet_toe_kick_panels_and_cross_supports_are_counted_as_case_stock
+    c=KeroCabinet.validate_config(KeroCabinet.clone_defaults.merge('toe_frame'=>false,'width'=>1800))
+    generated=MockEntities.new
+    KeroCabinet.generate_parts(generated,c,@model)
+    rows=report([wrap(generated.instances)])
+    names=rows.flat_map { |row| row[:names] }
+    ['Toe kick front','Toe kick rear panel','Toe kick left side','Toe kick right side'].each { |name| assert_includes names,name }
+    assert names.any? { |name| name.start_with?('Toe kick cross support') }
+    refute names.any? { |name| name.start_with?('Toe frame ') }
+    assert_equal generated.instances.length,rows.sum { |row| row[:quantity] }
+    rows.select { |row| row[:names].any? { |name| name.start_with?('Toe kick ') } }.each do |row|
+      assert_equal '18 mm Sheet',row[:material]
+      assert_equal 18,row[:thickness]
+    end
+  end
   def test_html_escaping_and_csv_formulas_and_print_controls
     rows=report(@parts.instances)
     rows[0][:names]=['<img src=x>', '=HYPERLINK("x")']

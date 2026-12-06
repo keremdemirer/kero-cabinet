@@ -4,7 +4,7 @@
 
 **A parametric cabinet builder for SketchUp.** Enter dimensions and a bay layout to create an editable cabinet component.
 
-Version: **v0.25.2 (early development)**. The original project reports use in SketchUp 2025. Automated tests use a mock SketchUp API; they are not runtime integration tests.
+Version: **v0.25.3 (early development)**. The original project reports use in SketchUp 2025. Automated tests use a mock SketchUp API; they are not runtime integration tests.
 
 ## Features
 
@@ -26,14 +26,14 @@ For external output, the project targets **CutList v4.1.12** for the current wor
 
 1. Download the RBZ from the `kero-cabinet-rbz` artifact of a successful GitHub Actions run, or build it locally.
 2. In SketchUp, open **Extensions > Extension Manager > Install Extension**.
-3. Select `Kero_Cabinet_v0.25.2.rbz` and restart SketchUp.
+3. Select `Kero_Cabinet_v0.25.3.rbz` and restart SketchUp.
 4. Choose **Extensions > Kero Cabinet > Create new cabinet...**.
 
 To edit a cabinet, select its component and choose **Kero Cabinet | Edit parameters** from the context menu, or **Edit selected cabinet...** from the extension menu.
 
 ## Updates from GitHub
 
-Install v0.25.2 once using the RBZ. Future releases can be installed from
+Install v0.25.3 once using the RBZ. Future releases can be installed from
 **Extensions > Kero Cabinet > Check for updates...**, without downloading or
 installing another RBZ manually. The plugin reloads automatically after an update. Apply or cancel any open cabinet
 editor changes before starting: editors close during reload. The model is not
@@ -686,7 +686,7 @@ the model. Refresh it after changing dimensions, stock, hardware or organizer se
 Choose **Base > Base type**:
 
 - **No base**: no toe kick fascia, timber or casters; the bottom panel starts at floor level.
-- **Timber toe kick**: existing toe kick and optional support frame; this remains the default.
+- **Toe kick**: timber support frame when enabled, or a four-sided sheet-stock plinth when the timber frame is off. This remains the default base type.
 - **Casters**: four representative corner casters replace the fascia and timber frame.
 
 Overall height includes the selected base and any enabled worktop. Changing base type
@@ -704,6 +704,26 @@ casters for large or heavily loaded cabinets are not generated automatically.
 
 Caster components and material are named **Caster Hardware**, allowing CutList's
 default hardware keyword to classify them separately from wood and sheet goods.
+
+## Sheet-stock toe kick without timber
+
+Choose **Base > Toe kick**, then turn off **Create timber support frame**.
+From v0.25.3 this makes a closed four-sided plinth using the cabinet material and
+Case panel thickness, rather than leaving only a front fascia. Full-width front
+and rear panels enclose the two side panels and internal front-to-back supports
+with butt joints. Every part reaches from the floor to the cabinet bottom.
+
+Supports follow bay boundaries and add intermediate panels so support center
+spacing is at most 600 mm. Front/rear bay boundaries are combined on double-sided
+cabinets; nearby positions merge to avoid overlapping panels. The entire plinth
+is generated once beneath the shared case. It is recessed at the front, and at
+both access faces for double-sided cabinets. Height remains part of Overall height.
+
+All panels/supports are normal sheet-stock cut-list parts and participate in sheet
+layout and pricing. Timber dimension settings are inactive in this mode. Zero toe
+height, No base and Casters do not generate this sheet plinth. Existing cabinets
+with the timber frame disabled get the enclosed plinth when edited/regenerated or
+explicitly migrated; the default enabled timber frame keeps its original behavior.
 
 ## Toe kick timber support frame
 

@@ -1,5 +1,5 @@
 # frozen_string_literal: true
-# Kero Cabinet v0.25.2, SketchUp 2020+; all design inputs use millimetres.
+# Kero Cabinet v0.25.3, SketchUp 2020+; all design inputs use millimetres.
 require 'sketchup.rb'
 require 'json'
 require_relative 'updater'
@@ -9,7 +9,7 @@ module KeroCabinet
 
   %i[DICT VERSION DEFAULT DRAWER_SLIDES].each { |name| remove_const(name) if const_defined?(name, false) }
   DICT = 'kero_cabinet'.freeze
-  VERSION = '0.25.2'.freeze
+  VERSION = '0.25.3'.freeze
 
   DEFAULT = {
     'name' => 'Parametric Cabinet',
@@ -354,7 +354,7 @@ module KeroCabinet
       c['worktop_material'] = normalized['material']
     end
     unless %w[none timber casters].include?(c['base_type'])
-      raise ArgumentError, 'Choose No base, Timber toe kick, or Casters.'
+      raise ArgumentError, 'Choose No base, Toe kick, or Casters.'
     end
     c['caster_front_brakes'] = c['caster_front_brakes'] == true
     if c['base_type'] == 'casters'
@@ -773,9 +773,9 @@ module KeroCabinet
     add.call('Center partition','Case',t,front_zone,toe+t,w-2*t,t,h-toe-2*t)
     if c['base_type']=='timber' && toe>0
       recess=[65.0,(body-2*fd)/3.0].min
-      add.call('Toe kick front','Case',0,fd+recess,0,w,t,toe)
-      add.call('Rear toe kick front','Case',0,body-fd-recess-t,0,w,t,toe)
       if c['toe_frame']
+        add.call('Toe kick front','Case',0,fd+recess,0,w,t,toe)
+        add.call('Rear toe kick front','Case',0,body-fd-recess-t,0,w,t,toe)
         base_c=c.merge('double_sided'=>false,'depth'=>body-fd-recess-t+c['back']+overlay_projection(c))
         # Merge nearby support locations from both face layouts to avoid overlapping rails.
         boundaries=[0.0,w]
@@ -795,6 +795,8 @@ module KeroCabinet
         end
         merged << w
         generate_toe_frame(add,base_c,merged,fd)
+      else
+        generate_sheet_plinth(add,c,body,fd)
       end
     end
     if c['base_type']=='casters'
@@ -898,7 +900,7 @@ module KeroCabinet
       add.call('Back upper support rail', 'Case', t, d - t, upper - rail, w - 2*t, t, rail)
       add.call('Back lower support rail', 'Case', t, d - t, toe + t, w - 2*t, t, rail)
     end
-    if c['base_type'] == 'timber' && toe > 0
+    if c['base_type'] == 'timber' && c['toe_frame'] && toe > 0
       recess = [65.0, (d-fd)/3.0].min
       add.call('Toe kick front', 'Case', 0, fd + recess, 0, w, t, toe)
     end
@@ -910,6 +912,7 @@ module KeroCabinet
     n = c['bays'].length
 
     generate_toe_frame(add, c, bounds, fd) if c['base_type'] == 'timber' && c['toe_frame'] && toe > 0 && !layout_only
+    generate_sheet_plinth(add,c,d,fd) if c['base_type']=='timber' && !c['toe_frame'] && toe>0 && !layout_only
     generate_casters(entities, c, model) if c['base_type'] == 'casters' && !preview && !layout_only
 
     # Full-height intermediate panels and face-frame stiles align with bays.
@@ -1164,6 +1167,50 @@ module KeroCabinet
       generate_cabinet_worktop(entities,c,palette)
     end
     organizer_previews
+  end
+
+  # Sheet-stock plinth: full-width front/rear panels enclose the side panels
+  # and floor-to-case cross supports. No timber members or floating fascia.
+  def generate_sheet_plinth(add,c,depth,front_offset)
+    w,t,toe=c.values_at('width','panel','toe')
+    recess=[65.0,(depth-(c['double_sided'] ? 2 : 1)*front_offset)/3.0].min
+    front_y=front_offset+recess
+    rear_y=c['double_sided'] ? depth-front_offset-recess-t : depth-t
+    inside_y=front_y+t
+    inside_depth=rear_y-inside_y
+    if w<=2*t+0.25 || inside_depth<=0.25
+      raise ArgumentError,'The sheet toe kick does not fit. Increase cabinet width/depth or reduce case thickness.'
+    end
+    add.call('Toe kick front','Case',0,front_y,0,w,t,toe)
+    add.call(c['double_sided'] ? 'Rear toe kick front' : 'Toe kick rear panel','Case',0,rear_y,0,w,t,toe)
+    add.call('Toe kick left side','Case',0,inside_y,0,t,inside_depth,toe)
+    add.call('Toe kick right side','Case',w-t,inside_y,0,t,inside_depth,toe)
+    centers=[]
+    layouts=[c['bays']]
+    layouts << c['rear_bays'] if c['double_sided']
+    layouts.each_with_index do |bays,index|
+      cursor=0.0
+      total=bays.sum { |bay| bay['weight'] }
+      bays[0...-1].each do |bay|
+        cursor+=w*bay['weight']/total
+        centers << (index==1 ? w-cursor : cursor)
+      end
+    end
+    # Ignore near-duplicate boundaries so support panels never intersect.
+    anchors=[t/2.0]
+    centers.sort.each do |x|
+      next if x<1.5*t || x>w-1.5*t || x-anchors.last<t+1
+      anchors << x
+    end
+    anchors << w-t/2.0
+    supports=anchors[1...-1].dup
+    anchors.each_cons(2) do |left,right|
+      divisions=((right-left)/600.0).ceil
+      (1...divisions).each { |index| supports << left+(right-left)*index/divisions }
+    end
+    supports.sort.each_with_index do |x,index|
+      add.call("Toe kick cross support #{index+1}",'Case',x-t/2,inside_y,0,t,inside_depth,toe)
+    end
   end
 
   # Full-width front/rear rails; transverse members butt between them.
@@ -1856,7 +1903,7 @@ module KeroCabinet
       </style>
       </head>
       <body>
-      <header class="editor-header"><div><h1>Kero Cabinet</h1><p>Design your cabinet. Fine-tune only what you need.</p></div><span class="version-tag">v0.25.2 &middot; mm</span></header>
+      <header class="editor-header"><div><h1>Kero Cabinet</h1><p>Design your cabinet. Fine-tune only what you need.</p></div><span class="version-tag">v0.25.3 &middot; mm</span></header>
       <p id="linked-notice" class="linked-notice" hidden></p>
       <nav class="editor-tabs" role="tablist" aria-label="Cabinet settings">
         <button id="tab-size" type="button" role="tab" data-tab="size" aria-controls="panel-size" aria-selected="true" onclick="showTab('size')">Size &amp; fronts</button>
@@ -1957,7 +2004,7 @@ module KeroCabinet
           </div>
           <details class="help-details"><summary>How this works</summary><p class="hint">Box sides and front/back members share the box thickness. Metal-slide bottoms fit between the walls. Wood-runner bottoms sit underneath and extend at both sides; the visible front is the only front wall. Visible drawer fronts use Door/front thickness. Outer box width follows the selected slide side clearance. Shallow box heights adapt to the opening.</p></details>
         </section></div>
-<div id="panel-base" role="tabpanel" data-panel="base" aria-labelledby="tab-base" hidden><section class="section"><h2>Base</h2><label for="base_type">Base type</label><select id="base_type" onchange="updateToeKick()"><option value="none">No base</option><option value="timber">Timber toe kick</option><option value="casters">Casters</option></select><p class="hint">Overall height includes the selected base and any enabled worktop. No base starts the cabinet at floor level.</p></section><div id="timber-base"><section class="section">
+<div id="panel-base" role="tabpanel" data-panel="base" aria-labelledby="tab-base" hidden><section class="section"><h2>Base</h2><label for="base_type">Base type</label><select id="base_type" onchange="updateToeKick()"><option value="none">No base</option><option value="timber">Toe kick</option><option value="casters">Casters</option></select><p class="hint">Overall height includes the selected base and any enabled worktop. No base starts the cabinet at floor level.</p></section><div id="timber-base"><section class="section">
           <h2>Toe kick</h2>
           <div class="grid two">
             <div><label for="toe">Toe kick height (mm)</label><input id="toe" type="number" step="1"></div>
@@ -1967,7 +2014,7 @@ module KeroCabinet
             <div><label for="timber_height">Upright timber height (mm)</label><input id="timber_height" type="number" min="20" max="200"></div>
             <div><label for="timber_thickness">Timber thickness (mm)</label><input id="timber_thickness" type="number" min="10" max="100"></div>
           </div>
-          <details class="help-details"><summary>How this works</summary><p class="hint">Default: 50 x 100 mm timber with 100 mm upright. Butt joints, full-width front/rear rails and cross rails at bay boundaries, with extra rails for spans over 600 mm. The front panel spans the full cabinet width. The frame sits behind the toe kick front; taller toe spaces receive legs. No frame is created at zero toe height.</p></details>
+          <details class="help-details"><summary>How this works</summary><p class="hint">Default: 50 x 100 mm timber with 100 mm upright. Butt joints, full-width front/rear rails and cross rails at bay boundaries, with extra rails for spans over 600 mm. The front panel spans the full cabinet width. The frame sits behind the toe kick front; taller toe spaces receive legs. When the timber frame is off, case-thickness sheet panels enclose all four sides with full-height cross supports at bay boundaries and a maximum 600 mm spacing. No toe kick is created at zero height.</p></details>
         </section></div><section class="section" id="caster-fields" hidden><h2>Casters</h2><div class="grid two">
           <div><label for="caster_height">Mounting height (mm)</label><input id="caster_height" type="number" min="35" max="400"></div>
           <div><label for="caster_diameter">Wheel diameter (mm)</label><input id="caster_diameter" type="number" min="20" max="250"></div>
