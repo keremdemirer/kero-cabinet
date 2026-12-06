@@ -1,5 +1,5 @@
 # frozen_string_literal: true
-# Kero Cabinet v0.25.0, SketchUp 2020+; all design inputs use millimetres.
+# Kero Cabinet v0.25.1, SketchUp 2020+; all design inputs use millimetres.
 require 'sketchup.rb'
 require 'json'
 require_relative 'updater'
@@ -9,7 +9,7 @@ module KeroCabinet
 
   %i[DICT VERSION DEFAULT DRAWER_SLIDES].each { |name| remove_const(name) if const_defined?(name, false) }
   DICT = 'kero_cabinet'.freeze
-  VERSION = '0.25.0'.freeze
+  VERSION = '0.25.1'.freeze
 
   DEFAULT = {
     'name' => 'Parametric Cabinet',
@@ -1715,7 +1715,9 @@ module KeroCabinet
           low,high=interior_bounds(door)
           right=group['fronts'].length>1 && index==group['fronts'].length-1
           hinge_right=group['rear'] ? !right : right
-          pivot=[hinge_right ? high[0] : low[0],group['rear'] ? low[1] : high[1],low[2]]
+          # Hinge on the outward face: rotating around the inner face pushes
+          # adjacent door thicknesses into the same gap at 90 degrees.
+          pivot=[hinge_right ? high[0] : low[0],group['rear'] ? high[1] : low[1],low[2]]
           swing=Geom::Transformation.rotation(pivot,Z_AXIS,(right ? 1 : -1)*Math::PI/2)
           door.transformation=swing*door.transformation
         end
@@ -1841,7 +1843,7 @@ module KeroCabinet
       </style>
       </head>
       <body>
-      <header class="editor-header"><div><h1>Kero Cabinet</h1><p>Design your cabinet. Fine-tune only what you need.</p></div><span class="version-tag">v0.25.0 &middot; mm</span></header>
+      <header class="editor-header"><div><h1>Kero Cabinet</h1><p>Design your cabinet. Fine-tune only what you need.</p></div><span class="version-tag">v0.25.1 &middot; mm</span></header>
       <p id="linked-notice" class="linked-notice" hidden></p>
       <nav class="editor-tabs" role="tablist" aria-label="Cabinet settings">
         <button id="tab-size" type="button" role="tab" data-tab="size" aria-controls="panel-size" aria-selected="true" onclick="showTab('size')">Size &amp; fronts</button>

@@ -7,7 +7,7 @@ body:
     attributes:
       label: Versions and platform
       description: Kero Cabinet version, SketchUp version and operating system.
-      placeholder: Kero Cabinet 0.25.0, SketchUp 2025, macOS or Windows version
+      placeholder: Kero Cabinet 0.25.1, SketchUp 2025, macOS or Windows version
     validations:
       required: true
   - type: textarea

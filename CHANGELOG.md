@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.25.1
+
+- Swing interior-view doors around their outward hinge face so adjacent leaves do not overlap at 90 degrees.
+- Cover repeated open/close cycles and adjacent doors on front/rear faces, with inset/overlay fronts and framed/frameless cases.
+
+
 ## 0.25.0
 
 - Add per-cabinet torsion box worktops with separate skin/grid materials and thicknesses, total height and maximum grid spacing.

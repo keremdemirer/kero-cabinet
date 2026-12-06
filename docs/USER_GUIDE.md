@@ -4,7 +4,7 @@
 
 **A parametric cabinet builder for SketchUp.** Enter dimensions and a bay layout to create an editable cabinet component.
 
-Version: **v0.25.0 (early development)**. The original project reports use in SketchUp 2025. Automated tests use a mock SketchUp API; they are not runtime integration tests.
+Version: **v0.25.1 (early development)**. The original project reports use in SketchUp 2025. Automated tests use a mock SketchUp API; they are not runtime integration tests.
 
 ## Features
 
@@ -26,14 +26,14 @@ For external output, the project targets **CutList v4.1.12** for the current wor
 
 1. Download the RBZ from the `kero-cabinet-rbz` artifact of a successful GitHub Actions run, or build it locally.
 2. In SketchUp, open **Extensions > Extension Manager > Install Extension**.
-3. Select `Kero_Cabinet_v0.25.0.rbz` and restart SketchUp.
+3. Select `Kero_Cabinet_v0.25.1.rbz` and restart SketchUp.
 4. Choose **Extensions > Kero Cabinet > Create new cabinet...**.
 
 To edit a cabinet, select its component and choose **Kero Cabinet | Edit parameters** from the context menu, or **Edit selected cabinet...** from the extension menu.
 
 ## Updates from GitHub
 
-Install v0.25.0 once using the RBZ. Future releases can be installed from
+Install v0.25.1 once using the RBZ. Future releases can be installed from
 **Extensions > Kero Cabinet > Check for updates...**, without downloading or
 installing another RBZ manually. The plugin reloads automatically after an update. Apply or cancel any open cabinet
 editor changes before starting: editors close during reload. The model is not
@@ -510,7 +510,7 @@ first/last unavailable moves are disabled.
 ## Shared MDF sheet stock and diagram labels
 
 Standard cabinet **18 mm Sheet** and **18 mm MDF Worktop Sheet** represent the
-same purchased stock in this project. From v0.25.0, default MDF worktops of any
+same purchased stock in this project. From v0.25.1, default MDF worktops of any
 thickness use the same generic Sheet stock as equal-thickness cabinet parts.
 Native cut lists also normalize older MDF Worktop Sheet names immediately, so
 existing models can share packing, sheet counts and pricing without regeneration.

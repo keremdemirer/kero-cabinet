@@ -36,9 +36,9 @@ class InteriorViewTest < Minitest::Test
     doors=parts.select { |p| p.name.start_with?('Bay 1 door ') }
     doors.each_with_index do |door,index|
       low,high=originals[index]
-      pivot=[index==1 ? high[0] : low[0],high[1],low[2]]
+      pivot=[index==1 ? high[0] : low[0],low[1],low[2]]
       # A point on the hinge edge remains fixed; the other edge moves toward the viewer.
-      local=[index==1 ? door.definition.mesh_max[0] : 0,door.definition.mesh_max[1],0]
+      local=[index==1 ? door.definition.mesh_max[0] : 0,0,0]
       door.transformation.point(local).zip(pivot).each { |a,b| assert_in_delta b,a,1e-9 }
       opened_low,_opened_high=KeroCabinet.interior_bounds(door)
       assert_operator opened_low[1],:<,low[1]-1
@@ -47,6 +47,30 @@ class InteriorViewTest < Minitest::Test
     KeroCabinet.set_interior_visibility(@cabinet,'all',false)
     assert_equal closed,pose
   end
+  def test_adjacent_open_doors_do_not_overlap_on_either_face
+    door={'kind'=>'door','weight'=>1,'drawers'=>1,'doors'=>2,'shelves'=>0}
+    [false,true].product(%w[inset overlay],[false,true]).each do |double,style,frame|
+      c=KeroCabinet.validate_config(KeroCabinet.clone_defaults.merge('double_sided'=>double,'depth'=>1200,
+        'style'=>style,'frame'=>frame,'bays'=>[door,door],'rear_bays'=>[door,door]))
+      cabinet=KeroCabinet.build_cabinet(c,nil)
+      original=pose(cabinet)
+      3.times do
+        KeroCabinet.set_interior_visibility(cabinet,'all',true)
+        leaves=parts(cabinet).select { |p| p.name.match?(/ door \d+$/) }
+        leaves.combination(2) do |a,b|
+          al,ah=KeroCabinet.interior_bounds(a);bl,bh=KeroCabinet.interior_bounds(b)
+          overlap=3.times.all? { |axis| [ah[axis],bh[axis]].min-[al[axis],bl[axis]].max>1e-6 }
+          refute overlap,"#{style} frame=#{frame} double=#{double}: #{a.name}/#{b.name}"
+        end
+        opened=pose(cabinet)
+        KeroCabinet.set_interior_visibility(cabinet,'all',true)
+        assert_equal opened,pose(cabinet)
+        KeroCabinet.set_interior_visibility(cabinet,'all',false)
+        assert_equal original,pose(cabinet)
+      end
+    end
+  end
+
   def test_regeneration_linked_copies_and_ordinary_copy_isolation
     ordinary=@model.active_entities.add_instance(@cabinet.definition,Geom::Transformation.new)
     ordinary.set_attribute(KeroCabinet::DICT,'config',JSON.generate(@c))
