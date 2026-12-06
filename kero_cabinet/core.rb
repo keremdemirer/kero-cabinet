@@ -1,5 +1,5 @@
 # frozen_string_literal: true
-# Kero Cabinet v0.25.3, SketchUp 2020+; all design inputs use millimetres.
+# Kero Cabinet v0.25.4, SketchUp 2020+; all design inputs use millimetres.
 require 'sketchup.rb'
 require 'json'
 require_relative 'updater'
@@ -9,7 +9,7 @@ module KeroCabinet
 
   %i[DICT VERSION DEFAULT DRAWER_SLIDES].each { |name| remove_const(name) if const_defined?(name, false) }
   DICT = 'kero_cabinet'.freeze
-  VERSION = '0.25.3'.freeze
+  VERSION = '0.25.4'.freeze
 
   DEFAULT = {
     'name' => 'Parametric Cabinet',
@@ -1903,7 +1903,7 @@ module KeroCabinet
       </style>
       </head>
       <body>
-      <header class="editor-header"><div><h1>Kero Cabinet</h1><p>Design your cabinet. Fine-tune only what you need.</p></div><span class="version-tag">v0.25.3 &middot; mm</span></header>
+      <header class="editor-header"><div><h1>Kero Cabinet</h1><p>Design your cabinet. Fine-tune only what you need.</p></div><span class="version-tag">v0.25.4 &middot; mm</span></header>
       <p id="linked-notice" class="linked-notice" hidden></p>
       <nav class="editor-tabs" role="tablist" aria-label="Cabinet settings">
         <button id="tab-size" type="button" role="tab" data-tab="size" aria-controls="panel-size" aria-selected="true" onclick="showTab('size')">Size &amp; fronts</button>
@@ -2719,9 +2719,8 @@ module KeroCabinet
     HTML
   end
 
-  def sheet_layout_html(plan)
+  def sheet_layout_summary_html(plan)
     require 'cgi'
-    escape=->(text) { CGI.escapeHTML(text.to_s) }
     settings=plan[:settings]
     total=plan[:groups].sum { |g| g[:sheets].length }
     missing=plan[:groups].sum { |g| g[:oversize].length }
@@ -2731,6 +2730,16 @@ module KeroCabinet
     html << '<p class="note">Guillotine placement heuristic; minimum sheet count is not guaranteed. Waste includes trim and kerf. Part labels refer to numbered cut-list rows. Rotation off aligns part Length with sheet Length; physical grain direction is not recorded. Non-sheet stock is excluded from sheet totals.</p>'
     html << "<p class=\"note\">#{plan[:excluded]} timber/non-sheet pieces remain in the cut list.</p>" if plan[:excluded]>0
     html << '<p>No sheet-material parts in this scope.</p>' if plan[:groups].empty?
+    html+'</section>'
+  end
+
+  def sheet_layout_html(plan,summary:true)
+    require 'cgi'
+    escape=->(text) { CGI.escapeHTML(text.to_s) }
+    settings=plan[:settings]
+    html=String.new(summary ? sheet_layout_summary_html(plan) : '')
+    return html if plan[:groups].empty?
+    html << '<section><h2>Sheet placement diagrams</h2>'
     plan[:groups].each do |group|
       html << "<h3>#{escape.call(group[:material])} - #{cutlist_number(group[:thickness])} mm: #{group[:sheets].length} sheets / #{format('%.1f',group[:waste])}% waste for fitted parts</h3>"
       unless group[:oversize].empty?
@@ -2859,7 +2868,9 @@ module KeroCabinet
       <h1>Cut list</h1><p>#{scope == :selected ? 'Selected Kero objects' : 'All Kero objects in this model'} &middot; #{count} pieces &middot; #{rows.length} sizes &middot; millimetres</p>
       <button onclick="window.sketchup.export_csv()">Save CSV...</button><button onclick="window.sketchup.print_report()">Print...</button><button onclick="window.sketchup.sheet_settings()">Change sheet settings...</button>
       <p class="note">Snapshot taken when the Cut list command started. Actual stock blank sizes; no edge banding deductions or physical grain metadata. Sheet layouts use the settings below. Hardware excluded. Length is the longest dimension. Hidden parts are included.</p>
-      <table><thead><tr><th>Part names</th><th>Qty</th><th>Length</th><th>Width</th><th>Thickness</th><th>Material</th></tr></thead><tbody>#{body}</tbody></table>#{layout ? sheet_layout_html(layout) : ''}</body></html>
+      #{layout ? sheet_layout_summary_html(layout) : ''}
+      <h2>Parts</h2>
+      <table><thead><tr><th>Part names</th><th>Qty</th><th>Length</th><th>Width</th><th>Thickness</th><th>Material</th></tr></thead><tbody>#{body}</tbody></table>#{layout ? sheet_layout_html(layout,summary:false) : ''}</body></html>
     HTML
   end
 

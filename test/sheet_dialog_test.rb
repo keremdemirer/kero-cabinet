@@ -72,6 +72,10 @@ class SheetDialogTest < Minitest::Test
     assert_includes report.html,'Usage by thickness'
     assert_includes report.html,'Sheet 1 placement'
     assert_includes report.html,'2 pieces'
+    assert_operator report.html.index('Usage by thickness'),:<,report.html.index('<th>Part names</th>')
+    assert_operator report.html.index('Sheet costs (TRY)'),:<,report.html.index('<th>Part names</th>')
+    assert_operator report.html.index('<th>Part names</th>'),:<,report.html.index('Sheet placement diagrams')
+    assert_equal 1,report.html.scan('<h3>Usage by thickness</h3>').length
     assert report.callbacks.key?('sheet_settings')
     Dir.mktmpdir do |directory|
       Dir.stub(:tmpdir,directory) { report.callbacks['print_report'].call(nil) }
@@ -80,6 +84,8 @@ class SheetDialogTest < Minitest::Test
       assert_includes html,'Usage by thickness'
       assert_includes html,'Sheet 1 placement'
       assert_includes html,'Sheet 1 - 18 mm - 2 pieces'
+      assert_operator html.index('Usage by thickness'),:<,html.index('<th>Part names</th>')
+      assert_operator html.index('Sheet costs (TRY)'),:<,html.index('<th>Part names</th>')
       assert_includes html,'window.print()'
       refute_includes html,'window.sketchup.'
     end

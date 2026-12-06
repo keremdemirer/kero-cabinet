@@ -4,7 +4,7 @@
 
 **A parametric cabinet builder for SketchUp.** Enter dimensions and a bay layout to create an editable cabinet component.
 
-Version: **v0.25.3 (early development)**. The original project reports use in SketchUp 2025. Automated tests use a mock SketchUp API; they are not runtime integration tests.
+Version: **v0.25.4 (early development)**. The original project reports use in SketchUp 2025. Automated tests use a mock SketchUp API; they are not runtime integration tests.
 
 ## Features
 
@@ -26,14 +26,14 @@ For external output, the project targets **CutList v4.1.12** for the current wor
 
 1. Download the RBZ from the `kero-cabinet-rbz` artifact of a successful GitHub Actions run, or build it locally.
 2. In SketchUp, open **Extensions > Extension Manager > Install Extension**.
-3. Select `Kero_Cabinet_v0.25.3.rbz` and restart SketchUp.
+3. Select `Kero_Cabinet_v0.25.4.rbz` and restart SketchUp.
 4. Choose **Extensions > Kero Cabinet > Create new cabinet...**.
 
 To edit a cabinet, select its component and choose **Kero Cabinet | Edit parameters** from the context menu, or **Edit selected cabinet...** from the extension menu.
 
 ## Updates from GitHub
 
-Install v0.25.3 once using the RBZ. Future releases can be installed from
+Install v0.25.4 once using the RBZ. Future releases can be installed from
 **Extensions > Kero Cabinet > Check for updates...**, without downloading or
 installing another RBZ manually. The plugin reloads automatically after an update. Apply or cancel any open cabinet
 editor changes before starting: editors close during reload. The model is not
@@ -806,3 +806,10 @@ For an open cabinet top below the worktop, select Top construction: Support rail
 Build > Cabinet material controls all sheet parts: case, back, fronts, drawer boxes, removable dividers and integrated worktops, including torsion box skins and grids. Thickness settings stay independent. Timber frames, toe-kick timber, casters and hardware keep their existing stock types.
 
 Applying parameters to an older cabinet converts its sheet parts to the selected material (MDF by default). Existing geometry stays as modeled until regenerated. Reports immediately combine equivalent legacy MDF Sheet and generic Sheet names at the same thickness, including their packing and saved prices. Other named materials remain distinct. Independent worktops spanning several cabinets retain their own material setting.
+
+
+## Cut-list report order
+
+Sheet settings, usage by thickness and sheet costs appear above the Parts table.
+Placement diagrams follow the part list. Print / Save as PDF uses the same order;
+summary tables appear once. CSV continues to export only the part table.

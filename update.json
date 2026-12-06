@@ -1,9 +1,9 @@
 {
   "schema": 1,
-  "version": "0.25.3",
+  "version": "0.25.4",
   "files": {
-    "kero_cabinet.rb": "84eafe4c0b480a1c4a605b0923175d77b624fe608d60b81321e89fb9978ce822",
-    "kero_cabinet/core.rb": "02a1a60ca926214f79c451ccbb64bf938e77018ee9a318bedcf41685ed9f2b56",
+    "kero_cabinet.rb": "70f4d9367246cd1ed81c66b9359a355d52757e55d52fd26fa32e255f24fd23c1",
+    "kero_cabinet/core.rb": "90d21102ce8ebb37567263460637b15fd91167e7da5195cc9855b17227be59d9",
     "kero_cabinet/updater.rb": "0df5f65a2b760fbd05fbcfabb00d171ca9091b724565816a639b0d2c3555c2cc"
   }
 }

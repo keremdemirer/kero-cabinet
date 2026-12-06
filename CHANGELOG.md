@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.25.4
+
+- Move sheet usage and cost summaries above the cut-list Parts table, with placement diagrams after the parts.
+- Use the same order in print/PDF output without duplicating summaries. CSV part export is unchanged.
+
+
 ## 0.25.3
 
 - Build a closed four-sided sheet-stock toe kick when the timber support frame is disabled, using cabinet material and case thickness.
