@@ -223,3 +223,24 @@ assert.deepStrictEqual(JSON.parse(JSON.stringify(repaired.collectConfig().modula
 assert.equal((elements['modular-preview'].innerHTML.match(/class="modular-drawer-block"/g)||[]).length,4);
 repaired.submitConfig();assert.equal(submitted.modular_drawers.length,4);
 console.log('Older overlapping starts recover on opening without changing drawer heights or order.');
+
+// Horizontal torsion grids serialize independently of the fixed case profile.
+elements.modular_part.value='worktop';repaired.renderModular();
+assert(!elements['modular-torsion-grid'].hidden);
+elements.modular_columns.value='2';elements.modular_rows.value='3';repaired.renderModular();
+assert(elements['modular-torsion-size'].textContent.includes('1164 W x 1656 D x 98 H'));
+repaired.submitConfig();assert.equal(submitted.modular_columns,2);assert.equal(submitted.modular_rows,3);
+elements.modular_rows.value='1.5';submitted=null;repaired.submitConfig();assert.equal(submitted,null);
+elements.modular_rows.value='3';elements.modular_part.value='module';repaired.renderModular();
+assert(elements['modular-torsion-grid'].hidden);assert(elements.modular_columns.disabled);
+assert(elements['editor-summary'].textContent.includes('582 W x 552 D x 346 H'));
+console.log('Horizontal torsion grid dimensions, validation, saved fields and fixed module size passed.');
+
+// Toe kicks share the horizontal grid controls and dimension validation.
+elements.design_mode.value='modular';elements.modular_part.value='plinth';elements.modular_columns.value='2';elements.modular_rows.value='3';repaired.renderModular();
+assert(!elements['modular-torsion-grid'].hidden);
+assert(elements['editor-summary'].textContent.includes('1164 W x 1656 D x 98 H'));
+assert(elements['modular-torsion-size'].textContent.includes('toe kick'));
+repaired.submitConfig();assert.equal(submitted.modular_part,'plinth');assert.equal(submitted.modular_rows,3);
+elements.modular_rows.value='0';submitted=null;repaired.submitConfig();assert.equal(submitted,null);
+console.log('Toe kick grid sizing, shared controls and invalid counts passed.');

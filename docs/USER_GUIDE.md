@@ -4,7 +4,7 @@
 
 **A parametric cabinet builder for SketchUp.** Enter dimensions and a bay layout to create an editable cabinet component.
 
-Version: **v0.26.5 (early development)**. The original project reports use in SketchUp 2025. Automated tests use a mock SketchUp API; they are not runtime integration tests.
+Version: **v0.26.6 (early development)**. The original project reports use in SketchUp 2025. Automated tests use a mock SketchUp API; they are not runtime integration tests.
 
 ## Features
 
@@ -26,7 +26,7 @@ For external output, the project targets **CutList v4.1.12** for the current wor
 
 1. Download the RBZ from the `kero-cabinet-rbz` artifact of a successful GitHub Actions run, or build it locally.
 2. In SketchUp, open **Extensions > Extension Manager > Install Extension**.
-3. Select `Kero_Cabinet_v0.26.5.rbz` and restart SketchUp.
+3. Select `Kero_Cabinet_v0.26.6.rbz` and restart SketchUp.
 4. Choose **Extensions > Kero Cabinet > Create new cabinet...**.
 
 To edit a cabinet, select its component and choose **Kero Cabinet | Edit parameters** from the context menu, or **Edit selected cabinet...** from the extension menu.
@@ -60,6 +60,8 @@ The lowest channel rests on the structural floor. Other channels are formed betw
 
 **Separate objects:** Choose Module, Toe kick, Casters or Torsion box in **Create** and use **Apply to model**. Each is created independently at the active model context origin. Move/copy modules side by side, stack them or plan a single wall-mounted case. There is no upper/lower module type. Sheet parts participate in native cut lists, sheet layouts and saved-price calculations; caster hardware is excluded. Sticker-friendly Part names use labels such as 1U Drawer Side, 2U Drawer Back and 2U Drawer Front. Common bottoms use Drawer Bottom, fixed guide strips use Drawer Guide, and identical case pieces use Case Side or Case Top/Bottom. Quantities and blank-size grouping remain unchanged. HTML, print and CSV share these labels; existing module reports derive U from saved layout data without regenerating geometry.
 
+**Torsion/toe kick footprint:** Select Torsion box or Toe kick, then set Modules side by side and Modules front to back (whole numbers 1-8). These are horizontal counts, not stack height. A 2 x 3 grid creates one 1164 x 1656 x 98 mm object at the origin; place a torsion box above the modules or a toe kick beneath them. Toe kicks include a recessed front and a butt-jointed support grid at module boundaries, with maximum 600 mm support spacing in both directions. Cases stay fixed. Large skins remain single rectangular blanks; sheet reports mark them unfitted if the chosen stock cannot hold them.
+
 **Quick bench assembly:** In a new object panel, choose a sheet toe kick or caster set under **Quick bench assembly**, then click **Create two-module stack**. It creates three independently editable root components in one undo operation: base at Z = 0, module at Z = 98, and module at Z = 444. The overall top is Z = 790 mm. No worktop or torsion box is added automatically. Place a separate torsion box wherever needed, including on top; it is not restricted to use as a base. A separately added worktop adds its actual thickness to the total height. Module heights stay fixed at 346 mm; there is no automatic 850 mm adjustment. The two modules initially use the displayed drawer layout but are independent. Use linked copies when shared edits are wanted.
 
 The 98 mm caster set uses a representative envelope for ZET 1102 MEB 075 F4: 75 mm wheel diameter, 25 mm wheel width and 65 x 65 mm mounting plate. It adds no mounting deck; the module floor meets the plate at Z = 98 mm. The sheet toe kick uses four butt-jointed panels and a recessed front; it has the same height. The separate 98 mm torsion box uses 12 mm skins and webs with a 74 mm internal web height. Older 60 mm torsion objects adopt 98 mm only when regenerated or explicitly migrated; check their placement. These objects do not include physical fasteners, mounting holes, reinforcement design, wall hangers, stacking connectors or anti-tip/drawer retainers. Actual caster mountings, loads and wall/stack fixings require project-specific detailing. Automated geometry checks do not establish a structural load rating.
@@ -68,7 +70,7 @@ Existing modular objects change to the all-12-mm profile only when regenerated o
 
 ## Updates from GitHub
 
-Install v0.26.5 once using the RBZ. Future releases can be installed from
+Install v0.26.6 once using the RBZ. Future releases can be installed from
 **Extensions > Kero Cabinet > Check for updates...**, without downloading or
 installing another RBZ manually. The plugin reloads automatically after an update. Apply or cancel any open cabinet
 editor changes before starting: editors close during reload. The model is not

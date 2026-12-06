@@ -147,6 +147,30 @@ class ModularTest < Minitest::Test
       assert_equal c,KeroCabinet.validate_config(JSON.parse(JSON.generate(c)))
     end
   end
+  def test_torsion_grid_spans_horizontal_modules_without_resizing_cases
+    c,_instance,parts=build('modular_part'=>'worktop','modular_columns'=>2,'modular_rows'=>3)
+    assert_equal [1164,1656,98],c.values_at('width','depth','height')
+    assert_equal [1164,1656,98],3.times.map { |axis| parts.map { |p| p.bounds_mm[1][axis] }.max.round }
+    assert_equal ['12 mm Sheet'],parts.map { |p| p.material.name }.uniq
+    parts.combination(2) { |a,b| refute overlap?(a,b),"#{a.name}/#{b.name}" }
+    assert_equal c,KeroCabinet.validate_config(JSON.parse(JSON.generate(c)))
+    assert_equal [582,552,346],config('modular_columns'=>2,'modular_rows'=>3).values_at('width','depth','height')
+    [0,9,1.5,'bad'].each { |value| assert_raises(ArgumentError) { config('modular_part'=>'worktop','modular_columns'=>value) } }
+  end
+  def test_toe_kick_grid_has_non_overlapping_supports_in_both_directions
+    c,_instance,parts=build('modular_part'=>'plinth','modular_columns'=>2,'modular_rows'=>3)
+    assert_equal [1164,1656,98],c.values_at('width','depth','height')
+    assert_equal [1164,1656,98],3.times.map { |axis| parts.map { |p| p.bounds_mm[1][axis] }.max.round }
+    assert_equal 9,parts.length
+    assert_equal ['12 mm Sheet'],parts.map { |p| p.material.name }.uniq
+    parts.combination(2) { |x,y| refute overlap?(x,y),"#{x.name}/#{y.name}" }
+    longitudinal=parts.select { |p| p.name.match?(/left side|right side|cross support/) }
+    centers=longitudinal.map { |p| (p.bounds_mm[0][0]+p.bounds_mm[1][0])/2 }.sort
+    centers.each_cons(2) { |left,right| assert_operator right-left,:<=,600 }
+    y_centers=parts.select { |p| p.name.match?(/Toe kick front|rear panel|transverse support/) }.map { |p| (p.bounds_mm[0][1]+p.bounds_mm[1][1])/2 }.uniq.sort
+    y_centers.each_cons(2) { |front,rear| assert_operator rear-front,:<=,600 }
+    assert_equal c,KeroCabinet.validate_config(JSON.parse(JSON.generate(c)))
+  end
   def test_quick_stack_keeps_fixed_modules_and_does_not_add_a_worktop
     %w[plinth casters].each do |base|
       model=LinkedMock::Model.new

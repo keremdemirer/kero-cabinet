@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.26.6
+
+- Apply horizontal module-grid sizing to 98 mm sheet toe kicks, with longitudinal supports and non-overlapping transverse ties at module boundaries. Keep support spacing below 600 mm in both directions.
+
+- Allow one 98 mm torsion box to span a horizontal grid of 1-8 modules in each direction. A 2 x 3 footprint is 1164 x 1656 mm; cases remain fixed at 582 x 552 x 346 mm. Preserve the 12 mm skins/webs and independent placement.
+
 ## 0.26.5
 
 - Make the separate modular torsion box 98 mm high, matching toe kick and caster height, with 12 mm skins/webs and 74 mm internal web height. Its placement remains independent.

@@ -1,5 +1,5 @@
 # frozen_string_literal: true
-# Kero Cabinet v0.26.5, SketchUp 2020+; all design inputs use millimetres.
+# Kero Cabinet v0.26.6, SketchUp 2020+; all design inputs use millimetres.
 require 'sketchup.rb'
 require 'json'
 require_relative 'updater'
@@ -9,11 +9,13 @@ module KeroCabinet
 
   %i[DICT VERSION DEFAULT DRAWER_SLIDES].each { |name| remove_const(name) if const_defined?(name, false) }
   DICT = 'kero_cabinet'.freeze
-  VERSION = '0.26.5'.freeze
+  VERSION = '0.26.6'.freeze
 
   DEFAULT = {
     'design_mode' => 'freeform',
     'modular_part' => 'module',
+    'modular_columns' => 1,
+    'modular_rows' => 1,
     'modular_drawers' => [{'start'=>1,'units'=>2},{'start'=>3,'units'=>2},{'start'=>5,'units'=>2},{'start'=>7,'units'=>2}],
     'name' => 'Parametric Cabinet',
     'cabinet_material' => 'MDF',
@@ -481,6 +483,16 @@ module KeroCabinet
     c['modular_drawers']=rows
     c['modular_profile']='gridfinity12x12-582x552-all12mm-40pitch-v2'
     c['height']=part=='module' ? 346 : 98
+    %w[modular_columns modular_rows].each do |key|
+      value=Float(source[key]) rescue nil
+      raise ArgumentError, 'Module grid counts must be whole numbers from 1 to 8.' unless value && value.finite? && value==value.floor && value.between?(1,8)
+      c[key]=value.to_i
+    end
+    if %w[worktop plinth].include?(part)
+      c['width']=582*c['modular_columns']
+      c['depth']=552*c['modular_rows']
+      torsion_worktop_parts(c.merge('worktop'=>true)) if part=='worktop'
+    end
     c
   end
 
@@ -488,7 +500,7 @@ module KeroCabinet
     raise ArgumentError, 'Choose Toe kick or Casters for the bench base.' unless %w[plinth casters].include?(base)
     c=validate_config(source.merge('design_mode'=>'modular','modular_part'=>'module'))
     jobs=[[base,0,'Base'],['module',98,'Module 1'],['module',444,'Module 2']].map do |part,z,label|
-      [validate_config(c.merge('modular_part'=>part,'name'=>"#{c['name']} - #{label}")),z]
+      [validate_config(c.merge('modular_part'=>part,'modular_columns'=>1,'modular_rows'=>1,'name'=>"#{c['name']} - #{label}")),z]
     end
     model=Sketchup.active_model
     model.start_operation('Create modular two-module stack',true)
@@ -532,6 +544,28 @@ module KeroCabinet
     "#{units.to_i}U Drawer #{role}"
   end
 
+  # Full-depth longitudinal supports and butt-jointed transverse segments
+  # align with module boundaries in both directions without overlapping stock.
+  def generate_modular_plinth(add,c)
+    w,d,h,t=c.values_at('width','depth','height','panel')
+    front=65.0
+    inside=front+t
+    rear=d-t
+    add.call('Toe kick front','Case',0,front,0,w,t,h)
+    add.call('Toe kick rear panel','Case',0,rear,0,w,t,h)
+    xs=[0.0]+(1...c['modular_columns']).map { |i| i*582.0-t/2 }+[w-t]
+    xs.each_with_index do |x,i|
+      name=i.zero? ? 'Toe kick left side' : i==xs.length-1 ? 'Toe kick right side' : "Toe kick cross support #{i}"
+      add.call(name,'Case',x,inside,0,t,rear-inside,h)
+    end
+    (1...c['modular_rows']).each do |j|
+      y=j*552.0-t/2
+      xs.each_cons(2).with_index do |(left,right),i|
+        add.call("Toe kick transverse support #{j}-#{i+1}",'Case',left+t,y,0,right-left-t,t,h)
+      end
+    end
+  end
+
   def generate_modular_parts(entities,c,model,preview:false)
     palette={}
     add=lambda do |name,role,x,y,z,sx,sy,sz|
@@ -543,7 +577,7 @@ module KeroCabinet
     end
     case c['modular_part']
     when 'plinth'
-      generate_sheet_plinth(add,c,552,0)
+      generate_modular_plinth(add,c)
     when 'casters'
       generate_casters(entities,c,model) unless preview
     when 'worktop'
@@ -2062,7 +2096,7 @@ module KeroCabinet
       </style>
       </head>
       <body>
-      <header class="editor-header"><div><h1>Kero Cabinet</h1><p>Design your cabinet. Fine-tune only what you need.</p></div><span class="version-tag">v0.26.5 &middot; mm</span></header>
+      <header class="editor-header"><div><h1>Kero Cabinet</h1><p>Design your cabinet. Fine-tune only what you need.</p></div><span class="version-tag">v0.26.6 &middot; mm</span></header>
       <p id="linked-notice" class="linked-notice" hidden></p>
       <section class="section" style="margin:14px 18px"><label for="design_mode">Design mode</label><select id="design_mode" onchange="updateDesignMode()"><option value="freeform">Freeform cabinet</option><option value="modular">Modular system - 12 x 12 Gridfinity standard</option></select></section>
       <nav id="freeform-tabs" class="editor-tabs" role="tablist" aria-label="Cabinet settings">
@@ -2088,6 +2122,7 @@ module KeroCabinet
             <button id="modular-add-drawer" type="button" class="ghost" onclick="addModularDrawer()">+ Add drawer</button>
             <p id="modular-error" class="error" role="status"></p>
           </div>
+          <div id="modular-torsion-grid" class="grid two" hidden><div><label for="modular_columns">Modules side by side</label><input id="modular_columns" type="number" min="1" max="8" step="1" onchange="renderModular()"></div><div><label for="modular_rows">Modules front to back</label><input id="modular_rows" type="number" min="1" max="8" step="1" onchange="renderModular()"></div><p id="modular-torsion-size" class="hint name-field" aria-live="polite"></p></div>
           <p id="modular-part-hint" class="hint"></p>
           <div id="modular-bench-tools" class="advanced"><h3>Quick bench assembly</h3><label for="modular-bench-base">Separate base</label><select id="modular-bench-base"><option value="plinth">98 mm sheet toe kick</option><option value="casters">98 mm caster set</option></select><button type="button" class="ghost" style="margin-top:10px" onclick="submitModularBench()">Create two-module stack</button><p class="hint">Creates a 98 mm base and two fixed 8U modules: three separate objects, 790 mm total. No worktop is added. Add and position a torsion box or another worktop separately; its thickness adds to the height.</p></div>
           <p class="hint">Fixed module height: 346 mm (8U). Casters, toe kick and torsion box are separate 98 mm objects; position them as needed. Any additional worktop adds its own thickness. No automatic 850 mm height adjustment. Modules also work alone or in taller stacks. Wall fixings and inter-module fasteners are not generated. The caster set represents ZET 1102 MEB 075 F4 dimensions; verify actual fixings and loaded capacity. No extra mounting deck is included.</p>
@@ -2226,6 +2261,8 @@ module KeroCabinet
         const initial = /* INITIAL_CONFIG */ null;
         document.getElementById('design_mode').value=initial.design_mode||'freeform';
         document.getElementById('modular_part').value=initial.modular_part||'module';
+        document.getElementById('modular_columns').value=initial.modular_columns||1;
+        document.getElementById('modular_rows').value=initial.modular_rows||1;
         document.getElementById('modular-name').value=initial.design_mode==='modular'?initial.name:'Modular module';
         document.getElementById('modular-material').value=initial.cabinet_material;
         document.getElementById('modular-bench-base').value='plinth';
@@ -2300,13 +2337,17 @@ module KeroCabinet
         function renderModular(){
           const part=document.getElementById('modular_part').value;
           document.getElementById('modular-layout').hidden=part!=='module';
+          document.getElementById('modular-torsion-grid').hidden=!['worktop','plinth'].includes(part);
+          for(const key of ['modular_columns','modular_rows'])document.getElementById(key).disabled=!['worktop','plinth'].includes(part);
+          const columns=Number(document.getElementById('modular_columns').value),rows=Number(document.getElementById('modular_rows').value);
+          document.getElementById('modular-torsion-size').textContent=`${columns} x ${rows} horizontal modules / ${582*columns} W x ${552*rows} D x 98 H mm. ${part==='plinth'?'One independent toe kick; place beneath the modules.':'One independent torsion box; place above the modules.'}`;
           document.getElementById('modular-rows').innerHTML=modularDrawers.map((row,i)=>({row,i})).sort((a,b)=>b.row.start-a.row.start).map(({row,i})=>`<div class="stack-item"><div class="stack-head"><strong>Drawer ${i+1} / ${row.units*40-2} mm front</strong><div class="stack-actions"><button type="button" aria-label="Move drawer up" onclick="moveModularDrawer(${i},1)" ${row.start+row.units>=9?'disabled':''}>&uarr;</button><button type="button" aria-label="Move drawer down" onclick="moveModularDrawer(${i},-1)" ${row.start<=1?'disabled':''}>&darr;</button><button type="button" aria-label="Remove drawer" onclick="removeModularDrawer(${i})">Remove</button></div></div><div><label>Height (U)</label><select aria-label="Drawer height in U" onchange="changeModularDrawer(${i},'units',this.value)">${Array.from({length:8},(_,j)=>`<option value="${j+1}" ${row.units===j+1?'selected':''} ${modularUsedUnits()-row.units+j+1>8?'disabled':''}>${j+1}U</option>`).join('')}</select></div></div>`).join('');
           document.getElementById('modular-preview').innerHTML=modularPreviewHtml();
           document.getElementById('modular-error').textContent=modularLayoutError();
           const used=modularUsedUnits(),error=modularLayoutError();
           document.getElementById('modular-capacity').textContent=`${used} / 8U used / ${Math.max(0,8-used)}U available`;
           document.getElementById('modular-add-drawer').disabled=!!error||used>=8||modularDrawers.length>=8;
-          document.getElementById('modular-part-hint').textContent=part==='module'?'External size: 582 W x 552 D x 346 H mm. No integrated base or worktop.':part==='plinth'?'98 mm high, four-sided sheet plinth with a recessed front. Place the module bottom at Z = 98 mm.':part==='casters'?'Four 75 mm wheels with 98 mm mounting height and 65 x 65 mm plates. Attach under the module floor; place its bottom at Z = 98 mm.':'582 x 552 x 98 mm torsion box: 12 mm skins and webs, 74 mm internal web height. Created at Z = 0; place above the modules.';
+          document.getElementById('modular-part-hint').textContent=part==='module'?'External size: 582 W x 552 D x 346 H mm. No integrated base or worktop.':part==='plinth'?'98 mm high, four-sided sheet toe kick for the selected horizontal grid. Recessed front and butt-jointed supports at module boundaries, no more than 600 mm apart in either direction. Place module bottoms at Z = 98 mm.':part==='casters'?'Four 75 mm wheels with 98 mm mounting height and 65 x 65 mm plates. Attach under the module floor; place its bottom at Z = 98 mm.':'One torsion box covers the horizontal module grid above. 98 mm high with 12 mm skins/webs and 74 mm internal web height. Created at Z = 0; position it above the modules.';
           if(document.getElementById('design_mode').value==='modular')updateSummary();
         }
         function updateDesignMode(){
@@ -2508,7 +2549,7 @@ module KeroCabinet
         function updateSummary(){
           if(document.getElementById('design_mode').value==='modular'){
             const part=document.getElementById('modular_part').value;
-            document.getElementById('editor-summary').textContent=`Modular / 582 W x 552 D x ${part==='module'?346:98} H mm / ${part==='module'?modularDrawers.length+' drawers / 40 mm pitch':part}`;
+            document.getElementById('editor-summary').textContent=`Modular / ${['worktop','plinth'].includes(part)?582*Number(document.getElementById('modular_columns').value):582} W x ${['worktop','plinth'].includes(part)?552*Number(document.getElementById('modular_rows').value):552} D x ${part==='module'?346:98} H mm / ${part==='module'?modularDrawers.length+' drawers / 40 mm pitch':part}`;
             return;
           }
           const value=id=>document.getElementById(id).value;
@@ -2539,9 +2580,16 @@ module KeroCabinet
         function collectConfig(){
           showError('');
           if(document.getElementById('design_mode').value==='modular'){
+            if(['worktop','plinth'].includes(document.getElementById('modular_part').value)){
+              for(const key of ['modular_columns','modular_rows']){
+                const value=Number(document.getElementById(key).value);
+                if(!Number.isInteger(value)||value<1||value>8){showError('Module grid counts must be whole numbers from 1 to 8.');return;}
+              }
+            }
             const message=modularLayoutError();if(message){showError(message);return;}
             return Object.assign({},initial,{design_mode:'modular',modular_part:document.getElementById('modular_part').value,
               name:document.getElementById('modular-name').value,cabinet_material:document.getElementById('modular-material').value,
+              modular_columns:Number(document.getElementById('modular_columns').value),modular_rows:Number(document.getElementById('modular_rows').value),
               modular_drawers:JSON.parse(JSON.stringify(modularDrawers))});
           }
           for(const input of document.querySelectorAll('input[type=number]')){
@@ -2555,6 +2603,8 @@ module KeroCabinet
           const c={}; for(const id of ids) c[id]=['name','cabinet_material','style','top_construction','bottom_construction','back_construction','drawer_slide','drawer_height_mode','worktop_construction','base_type'].includes(id)?document.getElementById(id).value:n(document.getElementById(id).value);
           c.design_mode='freeform';
           c.modular_part=document.getElementById('modular_part').value;
+          c.modular_columns=Number(document.getElementById('modular_columns').value);
+          c.modular_rows=Number(document.getElementById('modular_rows').value);
           c.modular_drawers=JSON.parse(JSON.stringify(modularDrawers));
           c.caster_front_brakes=document.getElementById('caster_front_brakes').checked;
           c.worktop=document.getElementById('worktop').checked;
