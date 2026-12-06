@@ -33,6 +33,23 @@ class NativeCutlistTest < Minitest::Test
   def report(all,selected=all,edit=Geom::Transformation.new,scope=:all)
     KeroCabinet.cutlist_rows(scope,Model.new(all,selected,edit))
   end
+  def test_modular_parts_report_actual_stock_and_matching_drawer_blanks
+    configs=%w[module plinth worktop casters].map do |part|
+      KeroCabinet.validate_config(KeroCabinet.clone_defaults.merge('design_mode'=>'modular','modular_part'=>part))
+    end
+    roots=configs.map do |c|
+      entities=MockEntities.new
+      KeroCabinet.generate_parts(entities,c,@model)
+      wrap(entities.instances)
+    end
+    rows=report(roots)
+    assert_equal [6.0,12.0],rows.map { |row| row[:thickness] }.uniq.sort
+    assert_equal 54,rows.sum { |row| row[:quantity] } # 41 module + 4 plinth + 9 torsion parts.
+    assert_equal 16,rows.select { |row| row[:thickness]==6 }.sum { |row| row[:quantity] }
+    bottom=rows.find { |row| row[:names].include?('Modular drawer 1 bottom') }
+    assert_equal [12.0,518.0,542.0,4],bottom.values_at(:thickness,:width,:length,:quantity)
+    refute rows.any? { |row| row[:material].include?('Hardware') }
+  end
   def test_groups_sizes_names_and_quantity_from_actual_scaled_stock
     rows=report(@parts.instances)
     assert_equal 1,rows.length

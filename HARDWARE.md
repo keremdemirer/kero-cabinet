@@ -62,3 +62,12 @@ calculated from guide thickness and the selected clearances. No load rating, mou
 fasteners, travel stops or anti-tip retainers are generated. See the
 [wood runner user guide](docs/USER_GUIDE.md#wood-runners-and-single-front-drawers)
 for geometry and fit assumptions.
+
+## Modular v1 caster reference
+
+The modular profile uses ZET 1102 MEB 075 F4 as an envelope reference: 75 mm wheel diameter, 25 mm wheel width, 98 mm total mounting height, 65 x 65 mm plate and 47 x 47 mm hole centers. The representative model does not generate mounting holes and is not a supplier CAD model. Catalog and seller capacity figures vary; confirm the actual wheel variant and loaded assembly requirements rather than inferring an assembly rating from four nominal wheel ratings.
+
+- [ZET manufacturer catalog](https://zet-teker.com/uploads/dokuman/97-1/Katalog_compressed.pdf#page=23)
+- [Product listing](https://www.tekerteker.com/zet-tablali-tpe-frenli-tekerlek-75-mm-cap)
+
+A separate 98 mm sheet plinth keeps the same module elevation when casters are omitted. No extra mounting deck is included in the 850 mm bench height calculation.

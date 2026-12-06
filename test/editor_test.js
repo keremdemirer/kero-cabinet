@@ -16,7 +16,7 @@ let submitted = null, focused = null;
 const radios = ['sides_full','top_bottom_full'].map(value=>({value,checked:false}));
 function attr(tag,key){const m=tag.match(new RegExp('(?:^|\\s)'+key+'="([^"]*)"'));return m?m[1]:null;}
 const panelStarts = ['size','layout','build','base','worktop'].map(key=>[key,core.indexOf('id="panel-'+key+'"')]).sort((a,b)=>a[1]-b[1]);
-for(const match of core.matchAll(/<(?:input|select|button|div|p|span|section|details)[^>]*\bid="([\w-]+)"[^>]*>/g)){
+for(const match of core.matchAll(/<(?:input|select|button|div|p|span|section|details|nav)[^>]*\bid="([\w-]+)"[^>]*>/g)){
  const id=match[1],tag=match[0];let value='';
  const panel=panelStarts.filter(([,offset])=>offset<match.index).pop();
  const attrs={};const parent=id==='frame_width'||id==='frame_depth'?{tagName:'DETAILS',open:false,parentElement:null}:{hidden:false,parentElement:null};
@@ -152,3 +152,34 @@ elements.wood_side_gap.value='1';elements.wood_runner_thickness.value='9';contex
 elements.worktop.checked=true;elements.worktop_construction.value='torsion';elements.height.value='900';elements.torsion_height.value='100';context.updateWorktop();assert(elements['worktop-height-summary'].textContent.includes('800 mm'));context.submitConfig();assert.equal(submitted.worktop_construction,'torsion');assert.equal(submitted.torsion_height,100);assert.equal(submitted.torsion_top,18);
 
 elements.cabinet_material.value='Plywood';context.submitConfig();assert.equal(submitted.cabinet_material,'Plywood');assert(!source.includes('id="worktop_material"'));assert(!source.includes("field('material','Divider material'"));
+
+// Modular layouts retain a separate draft and reject invalid occupancy before submit.
+const freeformDraft=JSON.stringify(context.collectConfig().bays);
+elements.design_mode.value='modular';context.updateDesignMode();
+assert(!elements['modular-editor'].hidden);assert(elements['freeform-tabs'].hidden);
+for(const key of ['size','layout','build','base','worktop'])assert(elements['panel-'+key].hidden);
+assert(elements['editor-summary'].textContent.includes('570 W x 552 D x 346 H'));
+assert(elements['modular-preview'].innerHTML.includes('Channel 8'));
+context.submitConfig();assert.equal(submitted.design_mode,'modular');assert.equal(submitted.modular_drawers.length,4);
+context.changeModularDrawer(0,'units','3');submitted=null;context.submitConfig();assert.equal(submitted,null);assert(elements.error.textContent.includes('overlap'));
+context.changeModularDrawer(0,'units','1');context.moveModularDrawer(0,1);
+assert.equal(context.collectConfig().modular_drawers[0].start,2);
+context.moveModularDrawer(0,1);assert.equal(context.collectConfig().modular_drawers[0].start,2);
+context.removeModularDrawer(0);context.addModularDrawer();
+assert.equal(context.collectConfig().modular_drawers.at(-1).start,1);
+let benchRequest;context.window.sketchup.modular_bench=raw=>{benchRequest=JSON.parse(raw);};
+elements['modular-bench-base'].value='casters';context.submitModularBench();assert.equal(benchRequest.base,'casters');assert.equal(benchRequest.config.design_mode,'modular');
+for(const part of ['plinth','casters','worktop']){
+ elements.modular_part.value=part;context.renderModular();assert(elements['modular-layout'].hidden);
+ context.submitConfig();assert.equal(submitted.modular_part,part);
+ assert(elements['editor-summary'].textContent.includes(part==='worktop'?'60 H':'98 H'));
+}
+elements.design_mode.value='freeform';context.updateDesignMode();
+assert(elements['modular-editor'].hidden);assert(!elements['freeform-tabs'].hidden);
+assert.equal(JSON.stringify(context.collectConfig().bays),freeformDraft);
+const saved=Object.assign({},initial,{design_mode:'modular',modular_part:'module',name:'Saved module',modular_drawers:[{start:3,units:4}],_editing:true});
+const reopened=vm.createContext({document,window:{sketchup:{submit(raw){submitted=JSON.parse(raw);}}},console});
+vm.runInContext(script.replace(JSON.stringify(initial),JSON.stringify(saved)),reopened);
+assert(!elements['modular-editor'].hidden);assert(elements['modular-bench-tools'].hidden);
+reopened.submitConfig();assert.equal(submitted.name,'Saved module');assert.deepStrictEqual(submitted.modular_drawers,[{start:3,units:4}]);
+console.log('Modular profile, mode switching, saved layouts, occupied channels, moves and separate bench assembly passed.');

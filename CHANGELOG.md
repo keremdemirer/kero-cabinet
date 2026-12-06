@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.26.0
+
+- Add an optional Modular mode alongside existing Freeform cabinets: independent 570 x 552 x 346 mm cases, 12 mm stock, frameless inset single-front drawers and 6 mm vertical wood guides.
+- Provide 506 x 506 mm clear drawer interiors for a 12 x 12 Gridfinity grid with 1 mm edge clearance. Gridfinity printed profiles/baseplates are not generated.
+- Generate all eight 40 mm-pitch channels, including empty positions. Select starting channel and drawer height steps, move drawers up/down, and reject overlapping occupied ranges.
+- Create separate 98 mm sheet toe kicks or representative ZET 75 mm caster sets and 60 mm torsion worktops. A quick bench action places a base, two independent modules and a top at 850 mm total height in one undo operation.
+- Keep shared sheet stock, native cut lists, linked-copy editing, explicit migration and sliding interior view working with modular objects. Existing freeform geometry and behavior stay opt-in and unchanged.
+- Add modular geometry, Gridfinity fit, occupancy, saved editor state, reporting and migration checks. Native SketchUp visual verification is pending.
+
 ## 0.25.4
 
 - Move sheet usage and cost summaries above the cut-list Parts table, with placement diagrams after the parts.

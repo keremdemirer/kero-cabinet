@@ -31,6 +31,8 @@ jobs:
         run: ruby test/shallow_drawer_test.rb
       - name: Wood runner single-front drawers
         run: ruby test/wood_runner_test.rb
+      - name: Modular drawer compatibility and Gridfinity fit
+        run: ruby test/modular_test.rb
       - name: Undermount geometry tests
         run: ruby test/undermount_test.rb
       - name: Drawer front attachment

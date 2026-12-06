@@ -1,0 +1,151 @@
+# frozen_string_literal: true
+require_relative 'linked_copy_test'
+
+class ModularTest < Minitest::Test
+  def config(extra={})
+    KeroCabinet.validate_config(KeroCabinet.clone_defaults.merge('design_mode'=>'modular').merge(extra))
+  end
+  def build(extra={})
+    c=config(extra)
+    model=LinkedMock::Model.new
+    Sketchup.active_model=model
+    instance=KeroCabinet.build_cabinet(c,nil)
+    [c,instance,instance.definition.entities.instances]
+  end
+  def find(parts,name)
+    parts.find { |part| part.name==name } || flunk("Missing #{name}")
+  end
+  def overlap?(a,b)
+    low,high=a.bounds_mm; other_low,other_high=b.bounds_mm
+    3.times.all? { |axis| [high[axis],other_high[axis]].min-[low[axis],other_low[axis]].max>0.001 }
+  end
+  def test_fixed_profile_overrides_freeform_settings_without_mutating_them
+    source=KeroCabinet.clone_defaults.merge('design_mode'=>'modular','double_sided'=>true,'width'=>1800,'frame'=>true,'style'=>'overlay','worktop'=>true)
+    before=JSON.generate(source)
+    c=KeroCabinet.validate_config(source)
+    assert_equal before,JSON.generate(source)
+    assert_equal [570,552,346],c.values_at('width','depth','height')
+    assert_equal [12,12,12,12,12],c.values_at('panel','back','front','drawer_thickness','drawer_bottom')
+    assert_equal ['inset',false,false,'none',false,'wood_runner'],c.values_at('style','frame','double_sided','base_type','worktop','drawer_slide')
+    assert_equal c,KeroCabinet.validate_config(JSON.parse(JSON.generate(c)))
+    assert_equal 'freeform',KeroCabinet.validate_config(KeroCabinet.clone_defaults)['design_mode']
+  end
+  def test_shell_and_every_drawer_fit_without_intersections
+    layouts=[[],[{'start'=>1,'units'=>8}],Array.new(8) { |i| {'start'=>i+1,'units'=>1} },[{'start'=>2,'units'=>3},{'start'=>6,'units'=>2}]]
+    layouts.each do |layout|
+      c,instance,parts=build('modular_drawers'=>layout)
+      assert_equal [0,0,0],3.times.map { |axis| parts.map { |part| part.bounds_mm[0][axis] }.min.round(6) }
+      assert_equal [570,552,346],3.times.map { |axis| parts.map { |part| part.bounds_mm[1][axis] }.max.round(6) }
+      assert_equal 16,parts.count { |p| p.name.include?('fixed wood guide') }
+      assert_equal 5*layout.length,parts.count { |p| p.name.start_with?('Modular drawer') }
+      parts.combination(2) { |a,b| refute overlap?(a,b),"#{a.name} intersects #{b.name}" }
+      assert_equal layout.length,KeroCabinet.interior_groups(instance).length
+      assert_equal [],KeroCabinet.generate_parts(nil,c,nil,preview:true)
+    end
+  end
+  def test_all_drawer_units_fit_at_every_valid_channel_with_identical_cut_sizes
+    (1..8).each do |units|
+      reference=nil
+      (1..9-units).each do |start|
+        c,_instance,parts=build('modular_drawers'=>[{'start'=>start,'units'=>units}])
+        drawer=parts.select { |part| part.name.start_with?('Modular drawer') }
+        sizes=drawer.map { |part| low,high=part.bounds_mm;high.zip(low).map { |a,b| (a-b).round(5) } }
+        reference ||= sizes
+        assert_equal reference,sizes
+        left=find(parts,'Modular drawer 1 left side').bounds_mm
+        right=find(parts,'Modular drawer 1 right side').bounds_mm
+        back=find(parts,'Modular drawer 1 back rail').bounds_mm
+        bottom=find(parts,'Modular drawer 1 bottom').bounds_mm
+        assert_in_delta 506,right[0][0]-left[1][0],0.001
+        assert_in_delta 506,back[0][1]-left[0][1],0.001
+        assert_in_delta 12+(start-1)*40,bottom[0][2],0.001
+        plan=KeroCabinet.organizer_plan(KeroCabinet.organizer_defaults.merge('type'=>'gridfinity'),506,506,units*40-15)
+        assert_equal [12,12],plan.values_at('columns','rows')
+        assert_equal [1,1,1,1],plan['edge_gaps']
+        parts.combination(2) { |a,b| refute overlap?(a,b),"#{units}U at #{start}: #{a.name}/#{b.name}" }
+      end
+    end
+  end
+  def test_guides_do_not_depend_on_drawer_contents_or_empty_channels
+    _c,_instance,empty=build('modular_drawers'=>[])
+    _c,_instance,full=build
+    signature=lambda { |parts| parts.select { |p| p.name.include?('fixed wood guide') }.map { |p| [p.name,p.bounds_mm] } }
+    assert_equal signature.call(empty),signature.call(full)
+    left=full.select { |p| p.name.include?('fixed wood guide') && p.name.end_with?('left') }
+    assert_in_delta 26,left.first.bounds_mm[0][2],0.001
+    left.each_cons(2) { |a,b| assert_in_delta 14,b.bounds_mm[0][2]-a.bounds_mm[1][2],0.001 }
+    assert_in_delta 334,left.last.bounds_mm[1][2],0.001
+  end
+  def test_drawer_moves_open_and_closed_without_moving_guides_or_case
+    _c,instance,parts=build
+    original=parts.to_h { |p| [p.name,p.transformation.to_a] }
+    3.times do
+      KeroCabinet.set_interior_visibility(instance,'all',true)
+      parts.each do |part|
+        if part.name.start_with?('Modular drawer')
+          assert_in_delta original[part.name][13]-KeroCabinet.mm(518*0.45),part.transformation.to_a[13],1e-8
+        else
+          assert_equal original[part.name],part.transformation.to_a
+        end
+      end
+      parts.combination(2) { |a,b| refute overlap?(a,b),"Open #{a.name}/#{b.name}" }
+      KeroCabinet.set_interior_visibility(instance,'all',false)
+      assert_equal original,parts.to_h { |p| [p.name,p.transformation.to_a] }
+    end
+  end
+  def test_separate_base_and_worktop_dimensions_and_non_overlapping_sheet_parts
+    %w[plinth casters worktop].each do |part|
+      c,instance,parts=build('modular_part'=>part)
+      assert_empty KeroCabinet.interior_groups(instance)
+      expected=part=='worktop' ? 60 : 98
+      assert_equal expected,c['height']
+      assert_in_delta 0,parts.map { |p| p.bounds_mm[0][2] }.min,0.001
+      assert_in_delta expected,parts.map { |p| p.bounds_mm[1][2] }.max,0.001
+      if part=='casters'
+        assert_equal 4,parts.length
+        assert_equal [65.0,65.0,25.0],KeroCabinet.caster_dimensions(c).values_at(:plate_length,:plate_width,:wheel_width)
+        assert parts.all? { |p| p.material.name=='Caster Hardware' }
+      else
+        parts.combination(2) { |a,b| refute overlap?(a,b),"#{a.name}/#{b.name}" }
+        assert parts.all? { |p| [6,12].any? { |t| p.material.name.start_with?("#{t} mm") } }
+      end
+      assert_equal c,KeroCabinet.validate_config(JSON.parse(JSON.generate(c)))
+    end
+  end
+  def test_quick_bench_creates_four_independent_roots_at_850_total_height
+    %w[plinth casters].each do |base|
+      model=LinkedMock::Model.new
+      Sketchup.active_model=model
+      objects=KeroCabinet.create_modular_bench(config,base)
+      assert_equal 4,objects.length
+      assert_equal 4,objects.map(&:definition).uniq.length
+      assert_equal [0,98,444,790],objects.map { |p| (p.transformation.origin[2]*25.4).round }
+      assert_equal [base,'module','module','worktop'],objects.map { |p| JSON.parse(KeroCabinet.cabinet_config_raw(p))['modular_part'] }
+      assert_in_delta 850,objects.last.transformation.origin[2]*25.4+60,0.001
+      KeroCabinet.build_cabinet(config('modular_drawers'=>[]),objects[1])
+      assert_equal 4,JSON.parse(KeroCabinet.cabinet_config_raw(objects[2]))['modular_drawers'].length
+    end
+  end
+  def test_linked_edits_and_migration_validation_preserve_profile_and_positions
+    c,instance,_parts=build
+    linked=KeroCabinet.create_linked_copy(instance)
+    position=linked.transformation.to_a
+    updated=config('modular_drawers'=>[{'start'=>3,'units'=>4}])
+    KeroCabinet.build_cabinet(updated,linked)
+    assert_same instance.definition,linked.definition
+    assert_equal position,linked.transformation.to_a
+    stored=JSON.parse(KeroCabinet.cabinet_config_raw(instance))
+    assert_equal updated,KeroCabinet.validate_config(stored)
+    assert_equal [{'start'=>3,'units'=>4}],stored['modular_drawers']
+  end
+  def test_invalid_layouts_rejected_before_geometry_creation
+    invalid=[nil,{},Array.new(9) { {'start'=>1,'units'=>1} },[nil],[{'start'=>1.9,'units'=>1}],
+      [{'start'=>1,'units'=>2.2}],[{'start'=>0,'units'=>1}],[{'start'=>8,'units'=>2}],
+      [{'start'=>1,'units'=>2},{'start'=>2,'units'=>1}],[{'start'=>1,'units'=>0}]]
+    invalid.each { |rows| assert_raises(ArgumentError) { config('modular_drawers'=>rows) } }
+    assert_raises(ArgumentError) { config('modular_part'=>'unknown') }
+    assert_raises(ArgumentError) { config('design_mode'=>'unknown') }
+    assert_raises(ArgumentError) { config('cabinet_material'=>'hardware') }
+    assert_raises(ArgumentError) { KeroCabinet.create_modular_bench(config,'unknown') }
+  end
+end

@@ -33,6 +33,7 @@ ruby test/undermount_test.rb
 ruby test/drawer_height_test.rb
 ruby test/drawer_front_test.rb
 ruby test/wood_runner_test.rb
+ruby test/modular_test.rb
 ruby test/interior_view_test.rb
 ruby test/migration_test.rb
 ruby test/double_sided_test.rb
@@ -53,7 +54,7 @@ python3 scripts/update_manifest.py --check
 bash scripts/build.sh
 ```
 
-Output: `dist/Kero_Cabinet_v0.25.4.rbz`.
+Output: `dist/Kero_Cabinet_v0.26.0.rbz`.
 
 CI checks English text, update checksums, Ruby syntax, geometry and interface behavior, and archive integrity on pushes and pull requests. Successful runs upload the installation package.
 

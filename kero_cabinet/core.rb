@@ -1,5 +1,5 @@
 # frozen_string_literal: true
-# Kero Cabinet v0.25.4, SketchUp 2020+; all design inputs use millimetres.
+# Kero Cabinet v0.26.0, SketchUp 2020+; all design inputs use millimetres.
 require 'sketchup.rb'
 require 'json'
 require_relative 'updater'
@@ -9,9 +9,12 @@ module KeroCabinet
 
   %i[DICT VERSION DEFAULT DRAWER_SLIDES].each { |name| remove_const(name) if const_defined?(name, false) }
   DICT = 'kero_cabinet'.freeze
-  VERSION = '0.25.4'.freeze
+  VERSION = '0.26.0'.freeze
 
   DEFAULT = {
+    'design_mode' => 'freeform',
+    'modular_part' => 'module',
+    'modular_drawers' => [{'start'=>1,'units'=>2},{'start'=>3,'units'=>2},{'start'=>5,'units'=>2},{'start'=>7,'units'=>2}],
     'name' => 'Parametric Cabinet',
     'cabinet_material' => 'MDF',
     'double_sided' => false,
@@ -106,6 +109,7 @@ module KeroCabinet
       end
     end
 
+    config['_editing'] = !!instance
     config['_linked_count'] = instance && linked_cabinet?(instance) ? instance.definition.instances.length : 0
     dialog = UI::HtmlDialog.new(
       dialog_title: instance ? 'Kero Cabinet | Edit' : 'Kero Cabinet | New',
@@ -133,6 +137,16 @@ module KeroCabinet
       end
     end
 
+    dialog.add_action_callback('modular_bench') do |_context, raw|
+      begin
+        raise ArgumentError, 'Create a bench from a new object panel, not an existing object editor.' if instance
+        request=JSON.parse(raw)
+        create_modular_bench(request.fetch('config'),request.fetch('base'))
+        dialog.close
+      rescue StandardError => e
+        dialog.execute_script("showError(#{JSON.generate(e.message)})")
+      end
+    end
     dialog.add_action_callback('interior_view') do |_context|
       if instance && instance.valid?
         show_interior_view(instance)
@@ -224,6 +238,7 @@ module KeroCabinet
   end
 
   def caster_dimensions(c)
+    return {plate_length:65.0,plate_width:65.0,wheel_width:25.0} if c['design_mode']=='modular'
     diameter = c['caster_diameter']
     { plate_length: [76.0,diameter].max, plate_width: 60.0,
       wheel_width: [[diameter*0.3,18.0].max,40.0].min }
@@ -267,6 +282,8 @@ module KeroCabinet
   def validate_config(source)
     raise ArgumentError, 'Invalid configuration data.' unless source.is_a?(Hash)
     c = clone_defaults.merge(source)
+    raise ArgumentError, 'Choose Freeform or Modular design mode.' unless %w[freeform modular].include?(c['design_mode'])
+    return validate_modular_config(c) if c['design_mode']=='modular'
     c['double_sided']=c['double_sided']==true
     begin
       c['front_depth_share']=Float(c['front_depth_share'])
@@ -422,6 +439,106 @@ module KeroCabinet
       end
     end
     c
+  end
+
+  # Modular v1 is a fixed compatibility profile. Base and top are independent
+  # objects; changing their type never changes the interchangeable case geometry.
+  def validate_modular_config(source)
+    part=source['modular_part']
+    raise ArgumentError, 'Choose Module, Toe kick, Casters, or Torsion worktop.' unless %w[module plinth casters worktop].include?(part)
+    rows=source['modular_drawers']
+    raise ArgumentError, 'Modular layout supports 0-8 drawers.' unless rows.is_a?(Array) && rows.length<=8
+    occupied=[]
+    rows=rows.map.with_index do |row,index|
+      raise ArgumentError, "Modular drawer #{index+1}: invalid settings." unless row.is_a?(Hash)
+      row=row.dup
+      %w[start units].each do |key|
+        value=Float(row[key]) rescue nil
+        raise ArgumentError, "Modular drawer #{index+1}: channel and units must be whole numbers." unless value && value.finite? && value==value.floor
+      end
+      integer_between!(row,'start',1,8)
+      integer_between!(row,'units',1,8)
+      slots=(row['start']...(row['start']+row['units'])).to_a
+      raise ArgumentError, "Modular drawer #{index+1}: exceeds channel 8." if slots.last>8
+      raise ArgumentError, "Modular drawer #{index+1}: occupied channels overlap another drawer." unless (occupied & slots).empty?
+      occupied.concat(slots)
+      {'start'=>row['start'],'units'=>row['units']}
+    end
+    # Reuse the common material and numeric validation, with a harmless empty bay.
+    c=validate_config(source.merge('design_mode'=>'freeform','width'=>570,'depth'=>552,'height'=>346,
+      'panel'=>12,'back'=>12,'front'=>12,'drawer_thickness'=>12,'drawer_bottom'=>12,
+      'frame'=>false,'style'=>'inset','gap'=>2,'double_sided'=>false,
+      'construction'=>'sides_full','top_construction'=>'full','bottom_construction'=>'between','back_construction'=>'full',
+      'base_type'=>'none','toe'=>98,'toe_frame'=>false,'caster_height'=>98,'caster_diameter'=>75,
+      'caster_inset'=>30,'caster_front_brakes'=>true,'worktop'=>false,
+      'worktop_construction'=>'torsion','torsion_height'=>60,'torsion_top'=>12,'torsion_bottom'=>12,'torsion_web'=>12,'torsion_spacing'=>300,
+      'worktop_front_overhang'=>0,'worktop_rear_overhang'=>0,'worktop_left_overhang'=>0,'worktop_right_overhang'=>0,
+      'drawer_slide'=>'wood_runner','drawer_height_mode'=>'fit','drawer_rear_gap'=>10,
+      'wood_runner_thickness'=>6,'wood_runner_width'=>20,'wood_channel_clearance'=>2,'wood_box_clearance'=>2,'wood_side_gap'=>2,
+      'bays'=>[{'kind'=>'open','weight'=>1,'doors'=>1,'drawers'=>1,'shelves'=>0}]))
+    c['design_mode']='modular'
+    c['modular_part']=part
+    c['modular_drawers']=rows
+    c['modular_profile']='gridfinity12x12-570x552-12mm-40pitch-v1'
+    c['height']=part=='module' ? 346 : part=='worktop' ? 60 : 98
+    c
+  end
+
+  def create_modular_bench(source,base)
+    raise ArgumentError, 'Choose Toe kick or Casters for the bench base.' unless %w[plinth casters].include?(base)
+    c=validate_config(source.merge('design_mode'=>'modular','modular_part'=>'module'))
+    jobs=[[base,0,'Base'],['module',98,'Module 1'],['module',444,'Module 2'],['worktop',790,'Worktop']].map do |part,z,label|
+      [validate_config(c.merge('modular_part'=>part,'name'=>"#{c['name']} - #{label}")),z]
+    end
+    model=Sketchup.active_model
+    model.start_operation('Create modular 850 mm bench',true)
+    begin
+      objects=jobs.map do |config,z|
+        item=build_cabinet(config,nil,manage_operation:false,update_selection:false)
+        item.transformation=Geom::Transformation.new([0,0,mm(z)])
+        item
+      end
+      model.selection.clear
+      model.selection.add(objects)
+      model.commit_operation
+      objects
+    rescue StandardError
+      model.abort_operation
+      raise
+    end
+  end
+
+  def generate_modular_parts(entities,c,model,preview:false)
+    palette={}
+    add=lambda do |name,role,x,y,z,sx,sy,sz|
+      stock=role.is_a?(Hash) ? role : part_stock(name,role,c)
+      box(entities,name,stock,x,y,z,sx,sy,sz,palette) unless preview
+    end
+    case c['modular_part']
+    when 'plinth'
+      generate_sheet_plinth(add,c,552,0)
+    when 'casters'
+      generate_casters(entities,c,model) unless preview
+    when 'worktop'
+      generate_cabinet_worktop(entities,c.merge('worktop'=>true),palette) unless preview
+    else
+      generate_single_parts(entities,c,model,preview:preview)
+      # The floor supports channel 1. Every other channel is cut between
+      # identical fixed guide segments, even when no drawer occupies it.
+      slots=8.times.map { |i| [12.0+40*i,26.0+40*i] }
+      generate_wood_guides(add,c,'Modular',12,558,12,558,12,334,slots,12,518)
+      c['modular_drawers'].each_with_index do |row,index|
+        base=12.0+40*(row['start']-1)
+        height=40.0*row['units']
+        tag="Modular drawer #{index+1}"
+        add.call("Modular drawer front #{index+1}",'Door / drawer front',14,0,base+1,542,12,height-2)
+        add.call("#{tag} bottom",'Drawer box',14,12,base,542,518,12)
+        add.call("#{tag} left side",'Drawer box',20,12,base+12,12,518,height-15)
+        add.call("#{tag} right side",'Drawer box',538,12,base+12,12,518,height-15)
+        add.call("#{tag} back rail",'Drawer box',32,518,base+12,506,12,height-15)
+      end
+    end
+    []
   end
 
   def validate_bay_item(item, allow_stack)
@@ -810,6 +927,7 @@ module KeroCabinet
   end
 
   def generate_parts(entities,c,model,preview:false)
+    return generate_modular_parts(entities,c,model,preview:preview) if c['design_mode']=='modular'
     return generate_double_parts(entities,c,model,preview:preview) if c['double_sided']
     generate_single_parts(entities,c,model,preview:preview)
   end
@@ -1277,7 +1395,7 @@ module KeroCabinet
     material.color = Sketchup::Color.new(90,96,100)
     caster_positions(c).each_with_index do |(x,y,front),index|
       brake = front && c['caster_front_brakes']
-      key = "caster-v1:#{height}:#{diameter}:#{brake}"
+      key = "caster-v1:#{height}:#{diameter}:#{brake}#{c['design_mode']=='modular' ? ':zet75-envelope' : ''}"
       definition = model.definitions.find { |item| item.get_attribute(DICT,'stock_key') == key }
       unless definition
         definition = model.definitions.add("Caster Hardware - #{stock_number(height)} mm#{brake ? ' brake' : ''}")
@@ -1717,6 +1835,13 @@ module KeroCabinet
   end
 
   def interior_groups_for_config(c)
+    if c['design_mode']=='modular'
+      return [] unless c['modular_part']=='module'
+      return c['modular_drawers'].each_with_index.map do |row,index|
+        {'label'=>"Drawer #{index+1} - channel #{row['start']}, #{row['units']}U",'kind'=>'drawer','travel'=>0.45,
+         'tag'=>"Modular drawer #{index+1}",'fronts'=>["Modular drawer front #{index+1}"]}
+      end
+    end
     groups=[]
     c['bays'].each_with_index do |bay,i|
       sections=bay['kind']=='stack' ? bay['sections'] : [bay]
@@ -1903,9 +2028,10 @@ module KeroCabinet
       </style>
       </head>
       <body>
-      <header class="editor-header"><div><h1>Kero Cabinet</h1><p>Design your cabinet. Fine-tune only what you need.</p></div><span class="version-tag">v0.25.4 &middot; mm</span></header>
+      <header class="editor-header"><div><h1>Kero Cabinet</h1><p>Design your cabinet. Fine-tune only what you need.</p></div><span class="version-tag">v0.26.0 &middot; mm</span></header>
       <p id="linked-notice" class="linked-notice" hidden></p>
-      <nav class="editor-tabs" role="tablist" aria-label="Cabinet settings">
+      <section class="section" style="margin:14px 18px"><label for="design_mode">Design mode</label><select id="design_mode" onchange="updateDesignMode()"><option value="freeform">Freeform cabinet</option><option value="modular">Modular system - 12 x 12 Gridfinity standard</option></select></section>
+      <nav id="freeform-tabs" class="editor-tabs" role="tablist" aria-label="Cabinet settings">
         <button id="tab-size" type="button" role="tab" data-tab="size" aria-controls="panel-size" aria-selected="true" onclick="showTab('size')">Size &amp; fronts</button>
         <button id="tab-layout" type="button" role="tab" data-tab="layout" aria-controls="panel-layout" aria-selected="false" tabindex="-1" onclick="showTab('layout')">Layout</button>
         <button id="tab-build" type="button" role="tab" data-tab="build" aria-controls="panel-build" aria-selected="false" tabindex="-1" onclick="showTab('build')">Build</button>
@@ -1913,6 +2039,24 @@ module KeroCabinet
         <button id="tab-worktop" type="button" role="tab" data-tab="worktop" aria-controls="panel-worktop" aria-selected="false" tabindex="-1" onclick="showTab('worktop')">Worktop</button>
       </nav>
       <main>
+        <section id="modular-editor" class="section" hidden>
+          <h2>Modular system</h2>
+          <div class="grid two">
+            <div><label for="modular-name">Object name</label><input id="modular-name" type="text" maxlength="80"></div>
+            <div><label for="modular-material">Sheet material</label><input id="modular-material" type="text" maxlength="60" list="sheet-materials"></div>
+            <div class="name-field"><label for="modular_part">Create</label><select id="modular_part" onchange="renderModular()"><option value="module">Independent module - 570 W x 552 D x 346 H</option><option value="plinth">Separate sheet toe kick - 98 H</option><option value="casters">Separate caster set - 98 mounting height</option><option value="worktop">Separate torsion worktop - 60 H</option></select></div>
+          </div>
+          <p class="hint">Drawer interior: 506 x 506 mm, fitting a 504 x 504 mm (12 x 12) Gridfinity grid with 1 mm edge clearance. Gridfinity profiles and printable baseplates are not generated. 12 mm case and drawer stock. Frameless, inset, 6 mm wood guides and eight channels at 40 mm pitch. All modules have the same channels, including empty positions. Each object is created separately at the model origin; use Move/Copy to arrange it.</p>
+          <div id="modular-layout"><h3>Drawer positions</h3><p class="hint">Channel 1 is at the bottom. 1U occupies one 40 mm step; fronts are 2 mm shorter than their occupied steps. Empty positions are allowed. Matching drawers can be moved between matching modules.</p>
+            <div id="modular-preview" aria-label="Modular channels, top to bottom"></div>
+            <div id="modular-rows"></div>
+            <button type="button" class="ghost" onclick="addModularDrawer()">+ Add drawer</button>
+            <p id="modular-error" class="error" role="status"></p>
+          </div>
+          <p id="modular-part-hint" class="hint"></p>
+          <div id="modular-bench-tools" class="advanced"><h3>Quick bench assembly</h3><label for="modular-bench-base">Separate base</label><select id="modular-bench-base"><option value="plinth">98 mm sheet toe kick</option><option value="casters">98 mm caster set</option></select><button type="button" class="ghost" style="margin-top:10px" onclick="submitModularBench()">Create 850 mm bench</button><p class="hint">Creates a base, two modules using this drawer layout, and a 60 mm torsion worktop. Four separate objects, already aligned. Edit each module independently.</p></div>
+          <p class="hint">Bench example: 98 mm base + two 346 mm modules + 60 mm worktop = 850 mm. Modules also work alone or in taller stacks. Wall fixings and inter-module fasteners are not generated. The caster set represents ZET 1102 MEB 075 F4 dimensions; verify actual fixings and loaded capacity. No extra mounting deck is included.</p>
+        </section>
 <div id="panel-size" role="tabpanel" data-panel="size" aria-labelledby="tab-size"><section class="section">
           <h2>Overall size</h2>
           <div class="grid">
@@ -2045,6 +2189,48 @@ module KeroCabinet
       <div class="actions"><div class="editor-summary" id="editor-summary" aria-live="polite"></div><div class="action-row"><span class="error" id="error" role="alert"></span><button type="button" onclick="window.sketchup.interior_view()">Interior view...</button><button class="primary" type="button" onclick="submitConfig()">Apply to model</button></div></div>
       <script>
         const initial = /* INITIAL_CONFIG */ null;
+        document.getElementById('design_mode').value=initial.design_mode||'freeform';
+        document.getElementById('modular_part').value=initial.modular_part||'module';
+        document.getElementById('modular-name').value=initial.design_mode==='modular'?initial.name:'Modular module';
+        document.getElementById('modular-material').value=initial.cabinet_material;
+        document.getElementById('modular-bench-base').value='plinth';
+        document.getElementById('modular-bench-tools').hidden=!!initial._editing;
+        let modularDrawers=JSON.parse(JSON.stringify(initial.modular_drawers||[]));
+        function modularLayoutError(){
+          const used=new Set();
+          for(let i=0;i<modularDrawers.length;i++){
+            const row=modularDrawers[i];
+            if(!Number.isInteger(row.start)||!Number.isInteger(row.units)||row.start<1||row.units<1||row.start+row.units>9)return `Drawer ${i+1}: choose channels within 1-8.`;
+            for(let j=row.start;j<row.start+row.units;j++){if(used.has(j))return `Drawer ${i+1}: occupied channels overlap another drawer.`;used.add(j);}
+          }
+          return '';
+        }
+        function changeModularDrawer(i,key,value){modularDrawers[i][key]=Number(value);renderModular();}
+        function moveModularDrawer(i,direction){const row=modularDrawers[i],next=row.start+direction;if(next<1||next+row.units>9)return;const previous=row.start;row.start=next;if(modularLayoutError()){row.start=previous;showError('Move blocked: another drawer occupies that channel.');return;}showError('');renderModular();}
+        function removeModularDrawer(i){modularDrawers.splice(i,1);renderModular();}
+        function addModularDrawer(){
+          if(modularDrawers.length>=8)return showError('A module supports up to eight drawers.');
+          const start=Array.from({length:8},(_,i)=>i+1).find(slot=>!modularDrawers.some(row=>slot>=row.start&&slot<row.start+row.units));
+          if(!start)return showError('No empty channels. Remove or shorten a drawer first.');
+          modularDrawers.push({start,units:1});showError('');renderModular();
+        }
+        function renderModular(){
+          const part=document.getElementById('modular_part').value;
+          document.getElementById('modular-layout').hidden=part!=='module';
+          document.getElementById('modular-rows').innerHTML=modularDrawers.map((row,i)=>`<div class="stack-item"><div class="stack-head"><strong>Drawer ${i+1} / ${row.units}U</strong><div class="stack-actions"><button type="button" aria-label="Move drawer up one channel" onclick="moveModularDrawer(${i},1)" ${row.start+row.units>=9?'disabled':''}>&uarr;</button><button type="button" aria-label="Move drawer down one channel" onclick="moveModularDrawer(${i},-1)" ${row.start<=1?'disabled':''}>&darr;</button><button type="button" aria-label="Remove drawer" onclick="removeModularDrawer(${i})">Remove</button></div></div><div class="grid two"><div><label>Starting channel (bottom = 1)</label><select aria-label="Starting channel" onchange="changeModularDrawer(${i},'start',this.value)">${Array.from({length:8},(_,j)=>`<option value="${j+1}" ${row.start===j+1?'selected':''}>${j+1}</option>`).join('')}</select></div><div><label>Height in 40 mm units</label><select aria-label="Drawer height units" onchange="changeModularDrawer(${i},'units',this.value)">${Array.from({length:8},(_,j)=>`<option value="${j+1}" ${row.units===j+1?'selected':''}>${j+1}U / ${(j+1)*40-2} mm front</option>`).join('')}</select></div></div></div>`).join('');
+          document.getElementById('modular-preview').innerHTML=Array.from({length:8},(_,index)=>{const slot=8-index;const i=modularDrawers.findIndex(row=>slot>=row.start&&slot<row.start+row.units);return `<div style="padding:6px 10px;border:1px solid #d4ddcc;background:${i<0?'#fafbf8':'#e0ead7'}">Channel ${slot}: ${i<0?'Empty':`Drawer ${i+1} / ${modularDrawers[i].units}U`}</div>`;}).join('');
+          document.getElementById('modular-error').textContent=modularLayoutError();
+          document.getElementById('modular-part-hint').textContent=part==='module'?'External size: 570 W x 552 D x 346 H mm. No integrated base or worktop.':part==='plinth'?'98 mm high, four-sided sheet plinth with a recessed front. Place the module bottom at Z = 98 mm.':part==='casters'?'Four 75 mm wheels with 98 mm mounting height and 65 x 65 mm plates. Attach under the module floor; place its bottom at Z = 98 mm.':'570 x 552 x 60 mm torsion box: 12 mm skins and webs, 36 mm internal web height. Created at Z = 0; place above the modules.';
+          if(document.getElementById('design_mode').value==='modular')updateSummary();
+        }
+        function updateDesignMode(){
+          const modular=document.getElementById('design_mode').value==='modular';
+          document.getElementById('freeform-tabs').hidden=modular;
+          document.getElementById('modular-editor').hidden=!modular;
+          if(modular){for(const key of tabOrder)document.getElementById('panel-'+key).hidden=true;renderModular();}
+          else showTab('size');
+          showError('');updateSummary();
+        }
         const linkedCount=initial._linked_count||0;
         document.getElementById('linked-notice').hidden=linkedCount<1;
         document.getElementById('linked-notice').textContent=`Linked cabinet: Apply to model updates all ${linkedCount} linked copies. Positions stay separate. Reopen other editors after applying to avoid stale settings.`;
@@ -2234,6 +2420,11 @@ module KeroCabinet
           input.focus();input.scrollIntoView({block:'center',behavior:'smooth'});
         }
         function updateSummary(){
+          if(document.getElementById('design_mode').value==='modular'){
+            const part=document.getElementById('modular_part').value;
+            document.getElementById('editor-summary').textContent=`Modular / 570 W x 552 D x ${part==='module'?346:part==='worktop'?60:98} H mm / ${part==='module'?modularDrawers.length+' drawers / 40 mm pitch':part}`;
+            return;
+          }
           const value=id=>document.getElementById(id).value;
           const worktop=document.getElementById('worktop').checked?` / ${value(document.getElementById('worktop_construction').value==='torsion'?'torsion_height':'worktop_thickness')} mm worktop included`:'';
           updateWorktop();
@@ -2253,7 +2444,7 @@ module KeroCabinet
         document.addEventListener('wheel',event=>{if(document.activeElement?.type==='number')document.activeElement.blur();},{passive:true});
         function showError(message){
           document.getElementById('error').textContent=message;
-          if(!message)return;
+          if(!message||document.getElementById('design_mode').value==='modular')return;
           if(/worktop/i.test(message))showTab('worktop');
           else if(/toe kick|timber|caster|base/i.test(message))showTab('base');
           else if(/organizer|gridfinity|bay|section|height ratio|drawer front/i.test(message))showTab('layout');
@@ -2261,6 +2452,12 @@ module KeroCabinet
         }
         function collectConfig(){
           showError('');
+          if(document.getElementById('design_mode').value==='modular'){
+            const message=modularLayoutError();if(message){showError(message);return;}
+            return Object.assign({},initial,{design_mode:'modular',modular_part:document.getElementById('modular_part').value,
+              name:document.getElementById('modular-name').value,cabinet_material:document.getElementById('modular-material').value,
+              modular_drawers:JSON.parse(JSON.stringify(modularDrawers))});
+          }
           for(const input of document.querySelectorAll('input[type=number]')){
             if(input.disabled)continue;
             if(input.value.trim()===''||!input.checkValidity()){
@@ -2270,6 +2467,9 @@ module KeroCabinet
           }
           updateWoodFit();
           const c={}; for(const id of ids) c[id]=['name','cabinet_material','style','top_construction','bottom_construction','back_construction','drawer_slide','drawer_height_mode','worktop_construction','base_type'].includes(id)?document.getElementById(id).value:n(document.getElementById(id).value);
+          c.design_mode='freeform';
+          c.modular_part=document.getElementById('modular_part').value;
+          c.modular_drawers=JSON.parse(JSON.stringify(modularDrawers));
           c.caster_front_brakes=document.getElementById('caster_front_brakes').checked;
           c.worktop=document.getElementById('worktop').checked;
           c.toe_frame=document.getElementById('toe_frame').checked;
@@ -2281,13 +2481,18 @@ module KeroCabinet
           c.front_depth_share=Number(document.getElementById('front_depth_share').value);
           return c;
         }
+        function submitModularBench(){
+          const c=collectConfig();if(!c)return;
+          if(!window.sketchup?.modular_bench)return showError('Bench assembly is available inside SketchUp.');
+          window.sketchup.modular_bench(JSON.stringify({config:c,base:document.getElementById('modular-bench-base').value}));
+        }
         function submitConfig(){
           const c=collectConfig();if(!c)return;
           if(!window.sketchup || !window.sketchup.submit) return showError('This panel must be used inside SketchUp.');
           window.sketchup.submit(JSON.stringify(c));
         }
         document.addEventListener('change',()=>{updateWoodFit();organizerFits={};organizerRevision++;renderBays();});
-        updateAccess();updateFrame();updateConstruction();updateDrawerHardware();updateWorktop();updateToeKick();renderBays();updateSummary();
+        updateAccess();updateFrame();updateConstruction();updateDrawerHardware();updateWorktop();updateToeKick();renderBays();updateSummary();updateDesignMode();
       </script>
       </body>
       </html>

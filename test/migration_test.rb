@@ -47,6 +47,20 @@ class MigrationTest < Minitest::Test
   def pose(part)
     part.definition.entities.instances.to_h { |p| [p.name,p.transformation.to_a] }
   end
+  def test_modular_bench_migration_preserves_independent_roots_and_open_drawers
+    objects=KeroCabinet.create_modular_bench(@c,'casters')
+    positions=objects.map { |p| p.transformation.to_a }
+    KeroCabinet.set_interior_visibility(objects[1],0,true)
+    original=objects.map { |part| pose(part) }
+    plan=KeroCabinet.prepare_migration(@model)
+    assert_equal 4,plan[:jobs].length
+    KeroCabinet.migrate_all(@model,plan)
+    assert_equal positions,objects.map { |p| p.transformation.to_a }
+    assert_equal original,objects.map { |part| pose(part) }
+    assert_equal 4,@model.selection.length
+    assert_equal 4,objects.map(&:definition).uniq.length
+    assert_equal %w[casters module module worktop],objects.map { |p| JSON.parse(KeroCabinet.cabinet_config_raw(p))['modular_part'] }
+  end
   def test_all_cabinets_keep_transforms_open_pose_selection_and_linked_family
     first=cabinet
     linked=KeroCabinet.create_linked_copy(first)
