@@ -188,7 +188,7 @@ elements['modular-bench-base'].value='casters';context.submitModularBench();asse
 for(const part of ['plinth','casters','worktop']){
  elements.modular_part.value=part;context.renderModular();assert(elements['modular-layout'].hidden);
  context.submitConfig();assert.equal(submitted.modular_part,part);
- assert(elements['editor-summary'].textContent.includes(part==='worktop'?'60 H':'98 H'));
+ assert(elements['editor-summary'].textContent.includes('98 H'));
 }
 elements.design_mode.value='freeform';context.updateDesignMode();
 assert(elements['modular-editor'].hidden);assert(!elements['freeform-tabs'].hidden);

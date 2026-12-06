@@ -1,5 +1,5 @@
 # frozen_string_literal: true
-# Kero Cabinet v0.26.4, SketchUp 2020+; all design inputs use millimetres.
+# Kero Cabinet v0.26.5, SketchUp 2020+; all design inputs use millimetres.
 require 'sketchup.rb'
 require 'json'
 require_relative 'updater'
@@ -9,7 +9,7 @@ module KeroCabinet
 
   %i[DICT VERSION DEFAULT DRAWER_SLIDES].each { |name| remove_const(name) if const_defined?(name, false) }
   DICT = 'kero_cabinet'.freeze
-  VERSION = '0.26.4'.freeze
+  VERSION = '0.26.5'.freeze
 
   DEFAULT = {
     'design_mode' => 'freeform',
@@ -471,7 +471,7 @@ module KeroCabinet
       'construction'=>'top_bottom_full','top_construction'=>'full','bottom_construction'=>'full','back_construction'=>'full',
       'base_type'=>'none','toe'=>98,'toe_frame'=>false,'caster_height'=>98,'caster_diameter'=>75,
       'caster_inset'=>30,'caster_front_brakes'=>true,'worktop'=>false,
-      'worktop_construction'=>'torsion','torsion_height'=>60,'torsion_top'=>12,'torsion_bottom'=>12,'torsion_web'=>12,'torsion_spacing'=>300,
+      'worktop_construction'=>'torsion','torsion_height'=>98,'torsion_top'=>12,'torsion_bottom'=>12,'torsion_web'=>12,'torsion_spacing'=>300,
       'worktop_front_overhang'=>0,'worktop_rear_overhang'=>0,'worktop_left_overhang'=>0,'worktop_right_overhang'=>0,
       'drawer_slide'=>'wood_runner','drawer_height_mode'=>'fit','drawer_rear_gap'=>10,
       'wood_runner_thickness'=>12,'wood_runner_width'=>20,'wood_channel_clearance'=>2,'wood_box_clearance'=>2,'wood_side_gap'=>2,
@@ -480,18 +480,18 @@ module KeroCabinet
     c['modular_part']=part
     c['modular_drawers']=rows
     c['modular_profile']='gridfinity12x12-582x552-all12mm-40pitch-v2'
-    c['height']=part=='module' ? 346 : part=='worktop' ? 60 : 98
+    c['height']=part=='module' ? 346 : 98
     c
   end
 
   def create_modular_bench(source,base)
     raise ArgumentError, 'Choose Toe kick or Casters for the bench base.' unless %w[plinth casters].include?(base)
     c=validate_config(source.merge('design_mode'=>'modular','modular_part'=>'module'))
-    jobs=[[base,0,'Base'],['module',98,'Module 1'],['module',444,'Module 2'],['worktop',790,'Worktop']].map do |part,z,label|
+    jobs=[[base,0,'Base'],['module',98,'Module 1'],['module',444,'Module 2']].map do |part,z,label|
       [validate_config(c.merge('modular_part'=>part,'name'=>"#{c['name']} - #{label}")),z]
     end
     model=Sketchup.active_model
-    model.start_operation('Create modular 850 mm bench',true)
+    model.start_operation('Create modular two-module stack',true)
     begin
       objects=jobs.map do |config,z|
         item=build_cabinet(config,nil,manage_operation:false,update_selection:false)
@@ -2062,7 +2062,7 @@ module KeroCabinet
       </style>
       </head>
       <body>
-      <header class="editor-header"><div><h1>Kero Cabinet</h1><p>Design your cabinet. Fine-tune only what you need.</p></div><span class="version-tag">v0.26.4 &middot; mm</span></header>
+      <header class="editor-header"><div><h1>Kero Cabinet</h1><p>Design your cabinet. Fine-tune only what you need.</p></div><span class="version-tag">v0.26.5 &middot; mm</span></header>
       <p id="linked-notice" class="linked-notice" hidden></p>
       <section class="section" style="margin:14px 18px"><label for="design_mode">Design mode</label><select id="design_mode" onchange="updateDesignMode()"><option value="freeform">Freeform cabinet</option><option value="modular">Modular system - 12 x 12 Gridfinity standard</option></select></section>
       <nav id="freeform-tabs" class="editor-tabs" role="tablist" aria-label="Cabinet settings">
@@ -2078,7 +2078,7 @@ module KeroCabinet
           <div class="grid two">
             <div><label for="modular-name">Object name</label><input id="modular-name" type="text" maxlength="80"></div>
             <div><label for="modular-material">Sheet material</label><input id="modular-material" type="text" maxlength="60" list="sheet-materials"></div>
-            <div class="name-field"><label for="modular_part">Create</label><select id="modular_part" onchange="renderModular()"><option value="module">Independent module - 582 W x 552 D x 346 H</option><option value="plinth">Separate sheet toe kick - 98 H</option><option value="casters">Separate caster set - 98 mounting height</option><option value="worktop">Separate torsion worktop - 60 H</option></select></div>
+            <div class="name-field"><label for="modular_part">Create</label><select id="modular_part" onchange="renderModular()"><option value="module">Independent module - 582 W x 552 D x 346 H</option><option value="plinth">Separate sheet toe kick - 98 H</option><option value="casters">Separate caster set - 98 mounting height</option><option value="worktop">Separate torsion box - 98 H</option></select></div>
           </div>
           <p class="hint">Drawer interior: 506 x 506 mm, fitting a 504 x 504 mm (12 x 12) Gridfinity grid with 1 mm edge clearance. Gridfinity profiles and printable baseplates are not generated. One 12 mm sheet thickness for the case, drawers and guides. Frameless, inset, 12 mm wood guides and eight channels at 40 mm pitch. All modules have the same channels, including empty positions. Each object is created separately at the model origin; use Move/Copy to arrange it.</p>
           <div id="modular-layout"><h3>Drawer positions</h3><p class="hint">Shown like the cabinet: top at the top, bottom at the bottom. Each block is one drawer. Choose only the height in U (1U = 40 mm). Use the up/down arrows to change position or swap neighboring drawers. Changing height arranges drawers from the bottom in their current order. The total cannot exceed 8U. Fronts leave a 2 mm gap. Empty levels stay available for later drawers.</p>
@@ -2089,8 +2089,8 @@ module KeroCabinet
             <p id="modular-error" class="error" role="status"></p>
           </div>
           <p id="modular-part-hint" class="hint"></p>
-          <div id="modular-bench-tools" class="advanced"><h3>Quick bench assembly</h3><label for="modular-bench-base">Separate base</label><select id="modular-bench-base"><option value="plinth">98 mm sheet toe kick</option><option value="casters">98 mm caster set</option></select><button type="button" class="ghost" style="margin-top:10px" onclick="submitModularBench()">Create 850 mm bench</button><p class="hint">Creates a base, two modules using this drawer layout, and a 60 mm torsion worktop. Four separate objects, already aligned. Edit each module independently.</p></div>
-          <p class="hint">Bench example: 98 mm base + two 346 mm modules + 60 mm worktop = 850 mm. Modules also work alone or in taller stacks. Wall fixings and inter-module fasteners are not generated. The caster set represents ZET 1102 MEB 075 F4 dimensions; verify actual fixings and loaded capacity. No extra mounting deck is included.</p>
+          <div id="modular-bench-tools" class="advanced"><h3>Quick bench assembly</h3><label for="modular-bench-base">Separate base</label><select id="modular-bench-base"><option value="plinth">98 mm sheet toe kick</option><option value="casters">98 mm caster set</option></select><button type="button" class="ghost" style="margin-top:10px" onclick="submitModularBench()">Create two-module stack</button><p class="hint">Creates a 98 mm base and two fixed 8U modules: three separate objects, 790 mm total. No worktop is added. Add and position a torsion box or another worktop separately; its thickness adds to the height.</p></div>
+          <p class="hint">Fixed module height: 346 mm (8U). Casters, toe kick and torsion box are separate 98 mm objects; position them as needed. Any additional worktop adds its own thickness. No automatic 850 mm height adjustment. Modules also work alone or in taller stacks. Wall fixings and inter-module fasteners are not generated. The caster set represents ZET 1102 MEB 075 F4 dimensions; verify actual fixings and loaded capacity. No extra mounting deck is included.</p>
         </section>
 <div id="panel-size" role="tabpanel" data-panel="size" aria-labelledby="tab-size"><section class="section">
           <h2>Overall size</h2>
@@ -2306,7 +2306,7 @@ module KeroCabinet
           const used=modularUsedUnits(),error=modularLayoutError();
           document.getElementById('modular-capacity').textContent=`${used} / 8U used / ${Math.max(0,8-used)}U available`;
           document.getElementById('modular-add-drawer').disabled=!!error||used>=8||modularDrawers.length>=8;
-          document.getElementById('modular-part-hint').textContent=part==='module'?'External size: 582 W x 552 D x 346 H mm. No integrated base or worktop.':part==='plinth'?'98 mm high, four-sided sheet plinth with a recessed front. Place the module bottom at Z = 98 mm.':part==='casters'?'Four 75 mm wheels with 98 mm mounting height and 65 x 65 mm plates. Attach under the module floor; place its bottom at Z = 98 mm.':'582 x 552 x 60 mm torsion box: 12 mm skins and webs, 36 mm internal web height. Created at Z = 0; place above the modules.';
+          document.getElementById('modular-part-hint').textContent=part==='module'?'External size: 582 W x 552 D x 346 H mm. No integrated base or worktop.':part==='plinth'?'98 mm high, four-sided sheet plinth with a recessed front. Place the module bottom at Z = 98 mm.':part==='casters'?'Four 75 mm wheels with 98 mm mounting height and 65 x 65 mm plates. Attach under the module floor; place its bottom at Z = 98 mm.':'582 x 552 x 98 mm torsion box: 12 mm skins and webs, 74 mm internal web height. Created at Z = 0; place above the modules.';
           if(document.getElementById('design_mode').value==='modular')updateSummary();
         }
         function updateDesignMode(){
@@ -2508,7 +2508,7 @@ module KeroCabinet
         function updateSummary(){
           if(document.getElementById('design_mode').value==='modular'){
             const part=document.getElementById('modular_part').value;
-            document.getElementById('editor-summary').textContent=`Modular / 582 W x 552 D x ${part==='module'?346:part==='worktop'?60:98} H mm / ${part==='module'?modularDrawers.length+' drawers / 40 mm pitch':part}`;
+            document.getElementById('editor-summary').textContent=`Modular / 582 W x 552 D x ${part==='module'?346:98} H mm / ${part==='module'?modularDrawers.length+' drawers / 40 mm pitch':part}`;
             return;
           }
           const value=id=>document.getElementById(id).value;

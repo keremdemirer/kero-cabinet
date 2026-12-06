@@ -53,13 +53,13 @@ class MigrationTest < Minitest::Test
     KeroCabinet.set_interior_visibility(objects[1],0,true)
     original=objects.map { |part| pose(part) }
     plan=KeroCabinet.prepare_migration(@model)
-    assert_equal 4,plan[:jobs].length
+    assert_equal 3,plan[:jobs].length
     KeroCabinet.migrate_all(@model,plan)
     assert_equal positions,objects.map { |p| p.transformation.to_a }
     assert_equal original,objects.map { |part| pose(part) }
-    assert_equal 4,@model.selection.length
-    assert_equal 4,objects.map(&:definition).uniq.length
-    assert_equal %w[casters module module worktop],objects.map { |p| JSON.parse(KeroCabinet.cabinet_config_raw(p))['modular_part'] }
+    assert_equal 3,@model.selection.length
+    assert_equal 3,objects.map(&:definition).uniq.length
+    assert_equal %w[casters module module],objects.map { |p| JSON.parse(KeroCabinet.cabinet_config_raw(p))['modular_part'] }
   end
   def test_all_cabinets_keep_transforms_open_pose_selection_and_linked_family
     first=cabinet

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.26.5
+
+- Make the separate modular torsion box 98 mm high, matching toe kick and caster height, with 12 mm skins/webs and 74 mm internal web height. Its placement remains independent.
+- Preserve fixed 346 mm, 8U modules. Additional worktops add their own height; do not automatically fit assemblies to 850 mm.
+- Update the quick stack helper to create a 98 mm base and two modules at 790 mm total without automatically adding a worktop. Regenerating older torsion objects adopts the new 98 mm height.
+
 ## 0.26.4
 
 - Use concise modular cut-list labels such as 1U Drawer Side, 2U Drawer Back and Drawer Guide in HTML, print and CSV. Group shared drawer bottoms and case top/bottom labels without changing quantities, blank sizes or interior-view assembly names. Existing modular objects use saved layout metadata for labels without regeneration.

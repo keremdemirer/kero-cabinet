@@ -132,7 +132,7 @@ class ModularTest < Minitest::Test
     %w[plinth casters worktop].each do |part|
       c,instance,parts=build('modular_part'=>part)
       assert_empty KeroCabinet.interior_groups(instance)
-      expected=part=='worktop' ? 60 : 98
+      expected=98
       assert_equal expected,c['height']
       assert_in_delta 0,parts.map { |p| p.bounds_mm[0][2] }.min,0.001
       assert_in_delta expected,parts.map { |p| p.bounds_mm[1][2] }.max,0.001
@@ -147,16 +147,16 @@ class ModularTest < Minitest::Test
       assert_equal c,KeroCabinet.validate_config(JSON.parse(JSON.generate(c)))
     end
   end
-  def test_quick_bench_creates_four_independent_roots_at_850_total_height
+  def test_quick_stack_keeps_fixed_modules_and_does_not_add_a_worktop
     %w[plinth casters].each do |base|
       model=LinkedMock::Model.new
       Sketchup.active_model=model
       objects=KeroCabinet.create_modular_bench(config,base)
-      assert_equal 4,objects.length
-      assert_equal 4,objects.map(&:definition).uniq.length
-      assert_equal [0,98,444,790],objects.map { |p| (p.transformation.origin[2]*25.4).round }
-      assert_equal [base,'module','module','worktop'],objects.map { |p| JSON.parse(KeroCabinet.cabinet_config_raw(p))['modular_part'] }
-      assert_in_delta 850,objects.last.transformation.origin[2]*25.4+60,0.001
+      assert_equal 3,objects.length
+      assert_equal 3,objects.map(&:definition).uniq.length
+      assert_equal [0,98,444],objects.map { |p| (p.transformation.origin[2]*25.4).round }
+      assert_equal [base,'module','module'],objects.map { |p| JSON.parse(KeroCabinet.cabinet_config_raw(p))['modular_part'] }
+      assert_in_delta 790,objects.last.transformation.origin[2]*25.4+346,0.001
       KeroCabinet.build_cabinet(config('modular_drawers'=>[]),objects[1])
       assert_equal 4,JSON.parse(KeroCabinet.cabinet_config_raw(objects[2]))['modular_drawers'].length
     end
