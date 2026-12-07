@@ -24,7 +24,7 @@ class ModularTest < Minitest::Test
     before=JSON.generate(source)
     c=KeroCabinet.validate_config(source)
     assert_equal before,JSON.generate(source)
-    assert_equal [582,552,376],c.values_at('width','depth','height')
+    assert_equal [582,552,386],c.values_at('width','depth','height')
     assert_equal [12,12,12,12,12,12],c.values_at('panel','back','front','drawer_thickness','drawer_bottom','wood_runner_thickness')
     assert_equal ['inset',false,false,'none',false,'wood_runner'],c.values_at('style','frame','double_sided','base_type','worktop','drawer_slide')
     assert_equal c,KeroCabinet.validate_config(JSON.parse(JSON.generate(c)))
@@ -41,23 +41,23 @@ class ModularTest < Minitest::Test
       low,high=find(parts,name).bounds_mm
       assert_in_delta bottom[1][2],low[2],0.001
       assert_in_delta top[0][2],high[2],0.001
-      assert_in_delta 352,high[2]-low[2],0.001
+      assert_in_delta 362,high[2]-low[2],0.001
     end
     assert_in_delta 552,top[1][1]-top[0][1],0.001
     assert_in_delta 552,bottom[1][1]-bottom[0][1],0.001
     back=find(parts,'Back panel').bounds_mm
     [12,540,12].zip(back[0]).each { |expected,actual| assert_in_delta expected,actual,0.001 }
-    [570,552,364].zip(back[1]).each { |expected,actual| assert_in_delta expected,actual,0.001 }
+    [570,552,374].zip(back[1]).each { |expected,actual| assert_in_delta expected,actual,0.001 }
     assert_in_delta 506,find(parts,'Modular drawer 1 back rail').bounds_mm[1][0]-find(parts,'Modular drawer 1 back rail').bounds_mm[0][0],0.001
   end
   def test_shell_and_every_drawer_fit_without_intersections
-    layouts=[[],[{'start'=>1,'units'=>7}],Array.new(7) { |i| {'start'=>i+1,'units'=>1} },[{'start'=>2,'units'=>3},{'start'=>6,'units'=>2}]]
+    layouts=[[],[{'start'=>1,'units'=>6}],Array.new(6) { |i| {'start'=>i+1,'units'=>1} },[{'start'=>2,'units'=>3},{'start'=>6,'units'=>1}]]
     layouts.each do |layout|
       c,instance,parts=build('modular_drawers'=>layout)
       assert_equal [0,0,0],3.times.map { |axis| parts.map { |part| part.bounds_mm[0][axis] }.min.round(6) }
-      assert_equal [582,552,376],3.times.map { |axis| parts.map { |part| part.bounds_mm[1][axis] }.max.round(6) }
+      assert_equal [582,552,386],3.times.map { |axis| parts.map { |part| part.bounds_mm[1][axis] }.max.round(6) }
       assert_equal ['12 mm Sheet'],parts.map { |p| p.material.name }.uniq
-      assert_equal 14,parts.count { |p| p.name.include?('fixed wood guide') }
+      assert_equal 12,parts.count { |p| p.name.include?('fixed wood guide') }
       assert_equal 5*layout.length,parts.count { |p| p.name.start_with?('Modular drawer') }
       parts.combination(2) { |a,b| refute overlap?(a,b),"#{a.name} intersects #{b.name}" }
       assert_equal layout.length,KeroCabinet.interior_groups(instance).length
@@ -65,9 +65,9 @@ class ModularTest < Minitest::Test
     end
   end
   def test_all_drawer_units_fit_at_every_valid_channel_with_identical_cut_sizes
-    (1..7).each do |units|
+    (1..6).each do |units|
       reference=nil
-      (1..8-units).each do |start|
+      (1..7-units).each do |start|
         c,_instance,parts=build('modular_drawers'=>[{'start'=>start,'units'=>units}])
         drawer=parts.select { |part| part.name.start_with?('Modular drawer') }
         sizes=drawer.map { |part| low,high=part.bounds_mm;high.zip(low).map { |a,b| (a-b).round(5) } }
@@ -79,8 +79,8 @@ class ModularTest < Minitest::Test
         bottom=find(parts,'Modular drawer 1 bottom').bounds_mm
         assert_in_delta 506,right[0][0]-left[1][0],0.001
         assert_in_delta 506,back[0][1]-left[0][1],0.001
-        assert_in_delta 12+(start-1)*50,bottom[0][2],0.001
-        plan=KeroCabinet.organizer_plan(KeroCabinet.organizer_defaults.merge('type'=>'gridfinity'),506,506,units*50-15)
+        assert_in_delta 12+(start-1)*60,bottom[0][2],0.001
+        plan=KeroCabinet.organizer_plan(KeroCabinet.organizer_defaults.merge('type'=>'gridfinity'),506,506,units*60-15)
         assert_equal [12,12],plan.values_at('columns','rows')
         assert_equal [1,1,1,1],plan['edge_gaps']
         parts.combination(2) { |a,b| refute overlap?(a,b),"#{units}U at #{start}: #{a.name}/#{b.name}" }
@@ -99,7 +99,7 @@ class ModularTest < Minitest::Test
     updated=KeroCabinet.validate_config(legacy)
     assert_equal [582,12],updated.values_at('width','wood_runner_thickness')
     assert_equal c['modular_drawers'],updated['modular_drawers']
-    assert_equal 'gridfinity12x12-582x552-all12mm-50pitch-7u-v4',updated['modular_profile']
+    assert_equal 'gridfinity12x12-582x552-all12mm-60pitch-6u-v5',updated['modular_profile']
   end
   def test_guides_do_not_depend_on_drawer_contents_or_empty_channels
     _c,_instance,empty=build('modular_drawers'=>[])
@@ -109,8 +109,8 @@ class ModularTest < Minitest::Test
     left=full.select { |p| p.name.include?('fixed wood guide') && p.name.end_with?('left') }
     assert_in_delta 26,left.first.bounds_mm[0][2],0.001
     left.each_cons(2) { |a,b| assert_in_delta 14,b.bounds_mm[0][2]-a.bounds_mm[1][2],0.001 }
-    assert_in_delta 362,left.last.bounds_mm[1][2],0.001
-    left.each { |part| assert_in_delta 36,part.bounds_mm[1][2]-part.bounds_mm[0][2],0.001 }
+    assert_in_delta 372,left.last.bounds_mm[1][2],0.001
+    left.each { |part| assert_in_delta 46,part.bounds_mm[1][2]-part.bounds_mm[0][2],0.001 }
     top=find(full,'Top panel').bounds_mm
     assert_in_delta 2,top[0][2]-left.last.bounds_mm[1][2],0.001
   end
@@ -157,7 +157,7 @@ class ModularTest < Minitest::Test
     assert_equal ['12 mm Sheet'],parts.map { |p| p.material.name }.uniq
     parts.combination(2) { |a,b| refute overlap?(a,b),"#{a.name}/#{b.name}" }
     assert_equal c,KeroCabinet.validate_config(JSON.parse(JSON.generate(c)))
-    assert_equal [582,552,376],config('modular_columns'=>2,'modular_rows'=>3).values_at('width','depth','height')
+    assert_equal [582,552,386],config('modular_columns'=>2,'modular_rows'=>3).values_at('width','depth','height')
     [0,9,1.5,'bad'].each { |value| assert_raises(ArgumentError) { config('modular_part'=>'worktop','modular_columns'=>value) } }
   end
   def test_toe_kick_grid_has_non_overlapping_supports_in_both_directions
@@ -181,9 +181,9 @@ class ModularTest < Minitest::Test
       objects=KeroCabinet.create_modular_bench(config,base)
       assert_equal 3,objects.length
       assert_equal 3,objects.map(&:definition).uniq.length
-      assert_equal [0,98,474],objects.map { |p| (p.transformation.origin[2]*25.4).round }
+      assert_equal [0,98,484],objects.map { |p| (p.transformation.origin[2]*25.4).round }
       assert_equal [base,'module','module'],objects.map { |p| JSON.parse(KeroCabinet.cabinet_config_raw(p))['modular_part'] }
-      assert_in_delta 850,objects.last.transformation.origin[2]*25.4+376,0.001
+      assert_in_delta 870,objects.last.transformation.origin[2]*25.4+386,0.001
       KeroCabinet.build_cabinet(config('modular_drawers'=>[]),objects[1])
       assert_equal 4,JSON.parse(KeroCabinet.cabinet_config_raw(objects[2]))['modular_drawers'].length
     end
@@ -204,27 +204,39 @@ class ModularTest < Minitest::Test
     legacy=config.merge('height'=>346,'modular_profile'=>'gridfinity12x12-582x552-all12mm-40pitch-v2')
     rows=JSON.parse(JSON.generate(legacy['modular_drawers']))
     updated=KeroCabinet.validate_config(legacy)
-    assert_equal 376,updated['height']
+    assert_equal 386,updated['height']
     assert_equal rows,updated['modular_drawers']
-    assert_equal 'gridfinity12x12-582x552-all12mm-50pitch-7u-v4',updated['modular_profile']
+    assert_equal 'gridfinity12x12-582x552-all12mm-60pitch-6u-v5',updated['modular_profile']
     assert_equal [582,552],updated.values_at('width','depth')
   end
   def test_legacy_upgrade_prunes_whole_drawers_without_mutating_source_or_repacking
     old=config.merge('height'=>386,'modular_profile'=>'gridfinity12x12-582x552-all12mm-40pitch-9u-v3',
-      'modular_drawers'=>[{'start'=>8,'units'=>2},{'start'=>2,'units'=>2},{'start'=>4,'units'=>4}])
+      'modular_drawers'=>[{'start'=>8,'units'=>2},{'start'=>2,'units'=>2},{'start'=>4,'units'=>3}])
     original=JSON.generate(old)
     upgrade=KeroCabinet.modular_upgrade(old)
     assert_equal original,JSON.generate(old)
     assert_equal [0],upgrade[:removed]
     assert_equal [1,2],upgrade[:kept_indices]
-    assert_equal [{'start'=>2,'units'=>2},{'start'=>4,'units'=>4}],KeroCabinet.validate_config(old)['modular_drawers']
+    assert_equal [{'start'=>2,'units'=>2},{'start'=>4,'units'=>3}],KeroCabinet.validate_config(old)['modular_drawers']
     empty=old.merge('modular_drawers'=>[{'start'=>1,'units'=>9}])
     assert_empty KeroCabinet.validate_config(empty)['modular_drawers']
-    assert_raises(ArgumentError) { config('modular_drawers'=>[{'start'=>7,'units'=>2}]) }
+    assert_raises(ArgumentError) { config('modular_drawers'=>[{'start'=>6,'units'=>2}]) }
+  end
+  def test_50_mm_7u_profile_is_upgraded_and_only_overflow_drawers_are_removed
+    legacy=config.merge('height'=>376,'modular_profile'=>'gridfinity12x12-582x552-all12mm-50pitch-7u-v4',
+      'modular_drawers'=>[{'start'=>7,'units'=>1},{'start'=>1,'units'=>2},{'start'=>3,'units'=>4}])
+    upgrade=KeroCabinet.modular_upgrade(legacy)
+    assert_equal [0],upgrade[:removed]
+    assert_equal [1,2],upgrade[:kept_indices]
+    migrated=KeroCabinet.validate_config(legacy)
+    assert_equal 386,migrated['height']
+    assert_equal [{'start'=>1,'units'=>2},{'start'=>3,'units'=>4}],migrated['modular_drawers']
+    assert_equal 'gridfinity12x12-582x552-all12mm-60pitch-6u-v5',migrated['modular_profile']
+    assert_equal 0,KeroCabinet.modular_upgrade(migrated)[:removed].length
   end
   def test_invalid_layouts_rejected_before_geometry_creation
-    invalid=[nil,{},Array.new(8) { {'start'=>1,'units'=>1} },[nil],[{'start'=>1.9,'units'=>1}],
-      [{'start'=>1,'units'=>2.2}],[{'start'=>0,'units'=>1}],[{'start'=>7,'units'=>2}],
+    invalid=[nil,{},Array.new(7) { {'start'=>1,'units'=>1} },[nil],[{'start'=>1.9,'units'=>1}],
+      [{'start'=>1,'units'=>2.2}],[{'start'=>0,'units'=>1}],[{'start'=>6,'units'=>2}],
       [{'start'=>1,'units'=>2},{'start'=>2,'units'=>1}],[{'start'=>1,'units'=>0}]]
     invalid.each { |rows| assert_raises(ArgumentError) { config('modular_drawers'=>rows) } }
     assert_raises(ArgumentError) { config('modular_part'=>'unknown') }

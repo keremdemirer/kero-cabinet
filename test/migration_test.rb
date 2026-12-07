@@ -64,7 +64,7 @@ class MigrationTest < Minitest::Test
   def legacy_modular_fixture
     raw=KeroCabinet.clone_defaults.merge('design_mode'=>'modular','modular_part'=>'module',
       'height'=>386,'modular_profile'=>'gridfinity12x12-582x552-all12mm-40pitch-9u-v3',
-      'modular_drawers'=>[{'start'=>8,'units'=>2},{'start'=>1,'units'=>2},{'start'=>3,'units'=>3},{'start'=>6,'units'=>2}])
+      'modular_drawers'=>[{'start'=>8,'units'=>2},{'start'=>1,'units'=>2},{'start'=>3,'units'=>3},{'start'=>6,'units'=>1}])
     item=KeroCabinet.build_cabinet(KeroCabinet.validate_config(raw),nil)
     item.definition.set_attribute(KeroCabinet::DICT,'config',JSON.generate(raw))
     item.set_attribute(KeroCabinet::DICT,'config',JSON.generate(raw))
@@ -84,13 +84,13 @@ class MigrationTest < Minitest::Test
     KeroCabinet.migrate_all(@model,plan)
     targets.each_with_index do |item,index|
       c=JSON.parse(KeroCabinet.cabinet_config_raw(item))
-      assert_equal 376,c['height']
-      assert_equal [{'start'=>1,'units'=>2},{'start'=>3,'units'=>3},{'start'=>6,'units'=>2}],c['modular_drawers']
+      assert_equal 386,c['height']
+      assert_equal [{'start'=>1,'units'=>2},{'start'=>3,'units'=>3},{'start'=>6,'units'=>1}],c['modular_drawers']
       assert_equal before[index][1],item.transformation.to_a
       assert_equal ['Modular drawer front 1'],KeroCabinet.interior_hidden_fronts(item.definition)
       parts=item.definition.entities.instances
       assert_equal 3,parts.count { |p| p.name.match?(/Modular drawer front/) }
-      assert_equal 14,parts.count { |p| p.name.include?('fixed wood guide') }
+      assert_equal 12,parts.count { |p| p.name.include?('fixed wood guide') }
     end
     assert_same first.definition,linked.definition
     refute_same first.definition,ordinary.definition

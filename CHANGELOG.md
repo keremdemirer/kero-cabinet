@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.27.1
+
+- Change the fixed modular profile to 60 mm drawer steps and 6U capacity: 582 x 552 x 386 mm cases, with 506 x 506 mm drawer interiors and twelve identical 518 x 46 x 12 mm guides. Two cases over a 98 mm base total 870 mm before any worktop.
+- Update all drawer geometry, front labels, capacity checks, preview, Gridfinity height guidance and quick-stack placement.
+- Upgrade both 40 mm and 50 mm legacy profiles on explicit regeneration/migration, removing whole drawers extending above channel 6 while preserving remaining U counts, start levels, order, placement and open states.
+
 ## 0.27.0
 
 - Adopt 50 mm drawer steps and a 7U modular capacity. Cases are 582 x 552 x 376 mm; two cases over a 98 mm base total 850 mm before any added worktop. Preserve the 506 x 506 mm drawer interior and 12 x 12 Gridfinity footprint.
