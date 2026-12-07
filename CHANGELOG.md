@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.27.0
+
+- Adopt 50 mm drawer steps and a 7U modular capacity. Cases are 582 x 552 x 376 mm; two cases over a 98 mm base total 850 mm before any added worktop. Preserve the 506 x 506 mm drawer interior and 12 x 12 Gridfinity footprint.
+- Use fourteen identical 518 x 36 x 12 mm guide strips per case, with unchanged 14 mm channels and a 2 mm top gap. Update front sizes, box heights, cut-list labels and live Gridfinity height guidance for the new step.
+- Upgrade earlier 40 mm modular profiles during explicit regeneration/migration. Preserve surviving drawers' U sizes, starting channels and order; remove whole drawers extending above channel 7. Do not truncate drawers or repack legacy layouts.
+- Report planned removals in migration confirmation/result messages, count linked occurrences, preserve placement and surviving open/closed states, and keep one-step undo. Invalid overlapping legacy metadata still blocks preflight. Plugin updates alone do not regenerate or remove model geometry.
+
 ## 0.26.8
 
 - Show each modular drawer's inside height, maximum item height below the rim with 2 mm clearance, and maximum Gridfinity height units assuming a 5 mm baseplate and 3.8 mm stacking lip. Keep 40 mm drawer units distinct from 7 mm Gridfinity units; update the guidance when drawer height changes.

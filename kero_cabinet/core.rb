@@ -1,5 +1,5 @@
 # frozen_string_literal: true
-# Kero Cabinet v0.26.8, SketchUp 2020+; all design inputs use millimetres.
+# Kero Cabinet v0.27.0, SketchUp 2020+; all design inputs use millimetres.
 require 'sketchup.rb'
 require 'json'
 require_relative 'updater'
@@ -9,14 +9,14 @@ module KeroCabinet
 
   %i[DICT VERSION DEFAULT DRAWER_SLIDES].each { |name| remove_const(name) if const_defined?(name, false) }
   DICT = 'kero_cabinet'.freeze
-  VERSION = '0.26.8'.freeze
+  VERSION = '0.27.0'.freeze
 
   DEFAULT = {
     'design_mode' => 'freeform',
     'modular_part' => 'module',
     'modular_columns' => 1,
     'modular_rows' => 1,
-    'modular_drawers' => [{'start'=>1,'units'=>2},{'start'=>3,'units'=>2},{'start'=>5,'units'=>2},{'start'=>7,'units'=>2}],
+    'modular_drawers' => [{'start'=>1,'units'=>2},{'start'=>3,'units'=>2},{'start'=>5,'units'=>2},{'start'=>7,'units'=>1}],
     'name' => 'Parametric Cabinet',
     'cabinet_material' => 'MDF',
     'double_sided' => false,
@@ -111,6 +111,11 @@ module KeroCabinet
       end
     end
 
+    upgrade=modular_upgrade(config)
+    if upgrade[:changed]
+      config=validate_config(upgrade[:config])
+      config['_migration_notice']="This object will use 7U at 50 mm pitch. #{upgrade[:removed].length} out-of-range drawers were removed from the draft. Apply to rebuild; placement stays fixed."
+    end
     config['_editing'] = !!instance
     config['_linked_count'] = instance && linked_cabinet?(instance) ? instance.definition.instances.length : 0
     dialog = UI::HtmlDialog.new(
@@ -284,6 +289,7 @@ module KeroCabinet
   def validate_config(source)
     raise ArgumentError, 'Invalid configuration data.' unless source.is_a?(Hash)
     c = clone_defaults.merge(source)
+    c.delete('_migration_notice')
     raise ArgumentError, 'Choose Freeform or Modular design mode.' unless %w[freeform modular].include?(c['design_mode'])
     return validate_modular_config(c) if c['design_mode']=='modular'
     c['double_sided']=c['double_sided']==true
@@ -443,13 +449,52 @@ module KeroCabinet
     c
   end
 
+  # Upgrade only known earlier 40 mm profiles. Invalid metadata still fails
+  # preflight; migration is not a blanket repair of corrupt drawer layouts.
+  def modular_upgrade(source)
+    result={config:source,changed:false,kept_indices:[],removed:[]}
+    return result unless source.is_a?(Hash) && source['design_mode']=='modular'
+    profile=source['modular_profile'].to_s
+    legacy=profile.include?('40pitch') || (profile.empty? && [346,386].include?(source['height']))
+    return result unless legacy
+    rows=source['modular_drawers']
+    raise ArgumentError, 'Legacy modular drawers must be a list of up to nine entries.' unless rows.is_a?(Array) && rows.length<=9
+    kept=[];indices=[];removed=[];occupied=[]
+    rows.each_with_index do |row,index|
+      raise ArgumentError, "Legacy drawer #{index+1}: invalid settings." unless row.is_a?(Hash)
+      start,units=%w[start units].map do |key|
+        value=Float(row[key]) rescue nil
+        raise ArgumentError, "Legacy drawer #{index+1}: channel and units must be whole numbers from 1 to 9." unless value && value.finite? && value==value.floor && value.between?(1,9)
+        value.to_i
+      end
+      slots=(start...(start+units)).to_a
+      raise ArgumentError, "Legacy drawer #{index+1}: invalid or overlapping channels." if slots.last>9 || !(occupied & slots).empty?
+      occupied.concat(slots)
+      if slots.last>7
+        removed << index
+      else
+        kept << {'start'=>start,'units'=>units}
+        indices << index
+      end
+    end
+    {config:source.merge('modular_drawers'=>kept,'modular_profile'=>'gridfinity12x12-582x552-all12mm-50pitch-7u-v4'),
+     changed:true,kept_indices:indices,removed:source['modular_part']=='module' ? removed : []}
+  end
+
+  def remap_modular_open_fronts(opened,upgrade)
+    upgrade[:kept_indices].each_with_index.map do |old_index,new_index|
+      "Modular drawer front #{new_index+1}" if opened.include?("Modular drawer front #{old_index+1}")
+    end.compact
+  end
+
   # Modular cases use a fixed compatibility profile. Base and top are independent
   # objects; changing their type never changes the interchangeable case geometry.
   def validate_modular_config(source)
+    source=modular_upgrade(source)[:config]
     part=source['modular_part']
     raise ArgumentError, 'Choose Module, Toe kick, Casters, or Torsion worktop.' unless %w[module plinth casters worktop].include?(part)
     rows=source['modular_drawers']
-    raise ArgumentError, 'Modular layout supports 0-9 drawers.' unless rows.is_a?(Array) && rows.length<=9
+    raise ArgumentError, 'Modular layout supports 0-7 drawers.' unless rows.is_a?(Array) && rows.length<=7
     occupied=[]
     rows=rows.map.with_index do |row,index|
       raise ArgumentError, "Modular drawer #{index+1}: invalid settings." unless row.is_a?(Hash)
@@ -458,16 +503,16 @@ module KeroCabinet
         value=Float(row[key]) rescue nil
         raise ArgumentError, "Modular drawer #{index+1}: channel and units must be whole numbers." unless value && value.finite? && value==value.floor
       end
-      integer_between!(row,'start',1,9)
-      integer_between!(row,'units',1,9)
+      integer_between!(row,'start',1,7)
+      integer_between!(row,'units',1,7)
       slots=(row['start']...(row['start']+row['units'])).to_a
-      raise ArgumentError, "Modular drawer #{index+1}: exceeds channel 9." if slots.last>9
+      raise ArgumentError, "Modular drawer #{index+1}: exceeds channel 7." if slots.last>7
       raise ArgumentError, "Modular drawer #{index+1}: occupied channels overlap another drawer." unless (occupied & slots).empty?
       occupied.concat(slots)
       {'start'=>row['start'],'units'=>row['units']}
     end
     # Reuse the common material and numeric validation, with a harmless empty bay.
-    c=validate_config(source.merge('design_mode'=>'freeform','width'=>582,'depth'=>552,'height'=>386,
+    c=validate_config(source.merge('design_mode'=>'freeform','width'=>582,'depth'=>552,'height'=>376,
       'panel'=>12,'back'=>12,'front'=>12,'drawer_thickness'=>12,'drawer_bottom'=>12,
       'frame'=>false,'style'=>'inset','gap'=>2,'double_sided'=>false,
       'construction'=>'top_bottom_full','top_construction'=>'full','bottom_construction'=>'full','back_construction'=>'full',
@@ -481,8 +526,8 @@ module KeroCabinet
     c['design_mode']='modular'
     c['modular_part']=part
     c['modular_drawers']=rows
-    c['modular_profile']='gridfinity12x12-582x552-all12mm-40pitch-9u-v3'
-    c['height']=part=='module' ? 386 : 98
+    c['modular_profile']='gridfinity12x12-582x552-all12mm-50pitch-7u-v4'
+    c['height']=part=='module' ? 376 : 98
     %w[modular_columns modular_rows].each do |key|
       value=Float(source[key]) rescue nil
       raise ArgumentError, 'Module grid counts must be whole numbers from 1 to 8.' unless value && value.finite? && value==value.floor && value.between?(1,8)
@@ -499,7 +544,7 @@ module KeroCabinet
   def create_modular_bench(source,base)
     raise ArgumentError, 'Choose Toe kick or Casters for the bench base.' unless %w[plinth casters].include?(base)
     c=validate_config(source.merge('design_mode'=>'modular','modular_part'=>'module'))
-    jobs=[[base,0,'Base'],['module',98,'Module 1'],['module',484,'Module 2']].map do |part,z,label|
+    jobs=[[base,0,'Base'],['module',98,'Module 1'],['module',474,'Module 2']].map do |part,z,label|
       [validate_config(c.merge('modular_part'=>part,'modular_columns'=>1,'modular_rows'=>1,'name'=>"#{c['name']} - #{label}")),z]
     end
     model=Sketchup.active_model
@@ -586,18 +631,18 @@ module KeroCabinet
       # Full-footprint caps enclose both sides and the back. The inside rear
       # plane stays at 540 mm, preserving the interchangeable drawer depth.
       add.call('Bottom panel','Case',0,0,0,582,552,12)
-      add.call('Top panel','Case',0,0,374,582,552,12)
-      add.call('Left side','Case',0,0,12,12,552,362)
-      add.call('Right side','Case',570,0,12,12,552,362)
-      add.call('Back panel','Back panel',12,540,12,558,12,362)
+      add.call('Top panel','Case',0,0,364,582,552,12)
+      add.call('Left side','Case',0,0,12,12,552,352)
+      add.call('Right side','Case',570,0,12,12,552,352)
+      add.call('Back panel','Back panel',12,540,12,558,12,352)
       # The floor supports channel 1. Every other channel is cut between
       # identical fixed guide segments, even when no drawer occupies it.
-      slots=9.times.map { |i| [12.0+40*i,26.0+40*i] }
-      # Leave 2 mm below the top panel so all nine guide strips are 26 mm high.
-      generate_wood_guides(add,c,'Modular',12,570,12,570,12,372,slots,12,518)
+      slots=7.times.map { |i| [12.0+50*i,26.0+50*i] }
+      # Leave 2 mm below the top panel so all seven guide strips are 36 mm high.
+      generate_wood_guides(add,c,'Modular',12,570,12,570,12,362,slots,12,518)
       c['modular_drawers'].each_with_index do |row,index|
-        base=12.0+40*(row['start']-1)
-        height=40.0*row['units']
+        base=12.0+50*(row['start']-1)
+        height=50.0*row['units']
         tag="Modular drawer #{index+1}"
         add.call("Modular drawer front #{index+1}",'Door / drawer front',14,0,base+1,554,12,height-2)
         add.call("#{tag} bottom",'Drawer box',14,12,base,554,518,12)
@@ -1490,6 +1535,14 @@ module KeroCabinet
   end
 
   def build_cabinet(c, instance, manage_operation: true, update_selection: true)
+    migrated_open=nil
+    if instance && instance.valid? && c['design_mode']=='modular'
+      raw=cabinet_config_raw(instance)
+      if raw.is_a?(String)
+        upgrade=modular_upgrade(JSON.parse(raw))
+        migrated_open=remap_modular_open_fronts(interior_hidden_fronts(instance.definition),upgrade) if upgrade[:changed]
+      end
+    end
     model = Sketchup.active_model
     model.start_operation(instance ? 'Edit Kero Cabinet' : 'Create Kero Cabinet', true) if manage_operation
     begin
@@ -1514,6 +1567,7 @@ module KeroCabinet
         target.set_attribute(DICT, 'config', JSON.generate(c))
         target.set_attribute(DICT, 'version', VERSION)
       end
+      definition.set_attribute(DICT,'interior_open_fronts',JSON.generate(migrated_open)) unless migrated_open.nil?
       apply_interior_visibility(instance)
       if update_selection
         model.selection.clear
@@ -1806,7 +1860,8 @@ module KeroCabinet
       begin
         raise ArgumentError, 'Object or containing group is locked. Unlock it before migration.' if target[:locked]
         if target[:kind]==:cabinet
-          c=validate_config(JSON.parse(cabinet_config_raw(item)))
+          upgrade=modular_upgrade(JSON.parse(cabinet_config_raw(item)))
+          c=validate_config(upgrade[:config])
           generate_parts(nil,c,nil,preview:true)
           if linked_cabinet?(item)
             prior=linked[item.definition]
@@ -1815,7 +1870,7 @@ module KeroCabinet
               next
             end
           end
-          job={instance:item,kind: :cabinet,config:c,count:1}
+          job={instance:item,kind: :cabinet,config:c,count:1,removed_drawers:upgrade[:removed].length}
           linked[item.definition]=job if linked_cabinet?(item)
           jobs << job
         else
@@ -1831,7 +1886,7 @@ module KeroCabinet
       end
     end
     raise ArgumentError,"Migration preflight failed. No model changes were made.\n\n#{errors.join("\n")}" unless errors.empty?
-    {jobs:jobs,cabinets:targets.count { |t| t[:kind]==:cabinet },worktops:targets.count { |t| t[:kind]==:worktop }}
+    {jobs:jobs,cabinets:targets.count { |t| t[:kind]==:cabinet },worktops:targets.count { |t| t[:kind]==:worktop },removed_drawers:jobs.sum { |job| job.fetch(:removed_drawers,0)*job[:count] }}
   end
 
   def migrate_worktop_stock(item,config,model)
@@ -1878,10 +1933,10 @@ module KeroCabinet
     return UI.messagebox('Close parameter/interior panels before migrating all objects.') if editors_open?
     plan=prepare_migration(model)
     return UI.messagebox('No Kero Cabinet objects were found in this model.') if plan[:jobs].empty?
-    message="Regenerate #{plan[:cabinets]} cabinet instances and #{plan[:worktops]} independent worktops using Kero Cabinet #{VERSION}?\n\nLinked families are rebuilt once. Saved settings, placement and opening poses are preserved. New geometry rules may change part sizes. The whole migration can be undone in one step."
+    message="Regenerate #{plan[:cabinets]} cabinet instances and #{plan[:worktops]} independent worktops using Kero Cabinet #{VERSION}?\n\n7U at 50 mm: #{plan.fetch(:removed_drawers,0)} out-of-range drawers will be removed. Linked families are rebuilt once. Remaining layouts and opening poses are preserved; placement stays fixed. New geometry rules may change part sizes. The whole migration can be undone in one step."
     return unless UI.messagebox(message,MB_OKCANCEL)==IDOK
     migrate_all(model,plan)
-    UI.messagebox("Migration complete: #{plan[:cabinets]} cabinet instances and #{plan[:worktops]} worktops updated to #{VERSION}.")
+    UI.messagebox("Migration complete: #{plan[:cabinets]} cabinet instances and #{plan[:worktops]} worktops updated to #{VERSION}. #{plan.fetch(:removed_drawers,0)} out-of-range drawers removed.")
   rescue StandardError => e
     UI.messagebox("Migration could not complete.\n#{e.message}")
   end
@@ -2092,13 +2147,14 @@ module KeroCabinet
         .layout-tools{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin:12px 0}.layout-tools span{font-size:11px;color:#73776e}.preset{border:1px solid #d7dcd2;border-radius:6px;background:#f7f9f4;padding:7px 8px;cursor:pointer;font-size:11px;color:#40583e}.section-layout{display:grid;grid-template-columns:76px minmax(0,1fr);gap:12px;align-items:start}.cabinet-preview{display:flex;flex-direction:column;border:3px solid #c4b598;border-radius:3px;background:#e9e2d5;min-height:210px;overflow:hidden}.preview-cell{border:0;border-bottom:2px solid #c4b598;background:#eee8dc;color:#5d5343;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:9px 2px;font-size:10px;min-height:35px;gap:4px}.preview-cell:last-child{border-bottom:0}.preview-cell.drawer{background:#ded2ba}.preview-cell.open{background:#f8f5ed}.preview-cell strong{font-size:11px}.stack-item{border:1px solid #e1e4da;border-left:3px solid #91a684;border-radius:8px;padding:12px;margin-bottom:10px;scroll-margin-top:15px;background:#fafbf8}.stack-head{display:flex;justify-content:space-between;align-items:center;gap:5px}.stack-title{font-size:12px;font-weight:700}.position-tag{font-size:10px;letter-spacing:.06em;text-transform:uppercase;color:#7d8575;display:block;margin-bottom:3px}.stack-actions{display:flex;gap:3px}.stack-actions button{border:1px solid #dce0d5;background:#fff;border-radius:5px;padding:5px 7px;cursor:pointer;font-size:12px}.stack-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}.share-line{display:flex;align-items:center;justify-content:space-between;gap:5px;margin-bottom:4px}.share-line label{margin:0}.share-badge{font-size:11px;font-weight:700;color:#3c7354}.add-section{width:100%;padding:10px;border:1px dashed #a7b89d;border-radius:6px;background:#f6f9f2;color:#405b35;cursor:pointer}.bay-width{display:flex;align-items:center;gap:10px;padding:8px 0}.bay-width label{margin:0;white-space:nowrap}.bay-width input{max-width:95px}.bay-width span{font-size:11px;color:#73776e}.section-intro{font-size:11px;line-height:1.5;color:#6c7364;margin:8px 0 12px}@media(max-width:520px){.section-layout{grid-template-columns:1fr}.cabinet-preview{display:none}.type-picker button{font-size:11px}.stack-actions button{padding:5px}}
 
         [hidden]{display:none!important}body{background:#f1f2ee;color:#253027}.editor-header{display:flex;justify-content:space-between;align-items:center;gap:12px;background:#253b30;padding:18px 22px}.editor-header h1{font-size:19px;letter-spacing:-.3px}.editor-header p{font-size:12px;color:#c7d4c7}.version-tag{font-size:11px;white-space:nowrap;color:#d7e4d5;border:1px solid #617463;border-radius:20px;padding:5px 9px}.editor-tabs{display:grid;grid-template-columns:1.3fr 1fr 1fr .8fr 1fr;gap:5px;padding:10px 18px;background:#f8f9f5;border-bottom:1px solid #dce2d5;position:sticky;top:0;z-index:5}.editor-tabs button{border:0;background:transparent;border-radius:7px;color:#697465;padding:10px 5px;font-size:12px;font-weight:600;cursor:pointer}.editor-tabs button[aria-selected=true]{background:#fff;color:#264d35;box-shadow:0 1px 5px #1a30251a}.editor-tabs button:focus-visible{outline:2px solid #68865c;outline-offset:1px}main{padding:16px 18px 130px}.section{border-color:#dfe5d8;border-radius:12px;padding:18px;margin-bottom:14px}.section h2{font-size:14px;letter-spacing:-.1px;margin-bottom:16px}.grid{gap:13px}.name-field{grid-column:1/-1}label{font-size:11px;color:#626d5c}input,select{border-color:#d4ddcc;border-radius:7px;height:38px;background:#fff}input:focus,select:focus{outline:2px solid #b5c9a8;outline-offset:1px}.advanced{border-top:1px solid #e5e9df;margin-top:16px;padding-top:12px}.advanced>summary{cursor:pointer;color:#49613d;font-size:12px;font-weight:600;margin-bottom:12px}.help-details{margin-top:12px}.help-details>summary{font-size:11px;color:#788471;cursor:pointer}.help-details .hint{background:#f6f8f2;padding:10px;border-radius:7px}.construction-card svg{height:72px;max-width:110px}.construction-card{padding:10px}.construction-card small{font-size:10px}.actions{padding:10px 18px 13px;display:block;z-index:10;box-shadow:0 -3px 16px #253b3009;border-color:#dce4d3}.editor-summary{font-size:11px;line-height:1.5;color:#67765e;padding:0 0 8px;border-bottom:1px solid #edf0e8;margin-bottom:9px}.action-row{display:flex;align-items:center;justify-content:space-between;gap:12px}.error{font-size:11px;max-height:64px;overflow:auto}.primary{white-space:nowrap;padding:12px 22px;background:#355e40}.check{background:#f4f7ef;padding:10px;border-radius:7px}.stack-item{background:#fafbf7}.bay{border-color:#dde5d5}.preset{background:#f5f8ef}.type-picker{background:#edf2e6}@media(max-width:540px){.editor-header{padding:14px}.editor-header p{max-width:230px;font-size:11px}.editor-tabs{padding:8px 10px;gap:2px}.editor-tabs button{font-size:11px}main{padding:12px 10px 140px}.section{padding:14px}.actions{padding:9px 12px}.primary{padding:11px 16px}.version-tag{font-size:10px}}
-        .modular-drawer-preview{display:grid;grid-template-rows:repeat(9,36px);gap:2px;border:5px solid #bba987;border-radius:5px;background:#faf8f2;margin:0 0 4px;max-width:420px}.modular-drawer-block,.modular-empty-block{grid-column:1;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:3px;padding:3px 8px;font-size:12px;text-align:center;min-height:0}.modular-drawer-block{background:#e0ead7;border:1px solid #b2c2a7;border-radius:3px}.modular-empty-block{color:#747b6b;background:#f9faf6;border:1px dashed #d1d9c8}.modular-drawer-preview small{font-size:10px;font-weight:400}
+        .modular-drawer-preview{display:grid;grid-template-rows:repeat(7,36px);gap:2px;border:5px solid #bba987;border-radius:5px;background:#faf8f2;margin:0 0 4px;max-width:420px}.modular-drawer-block,.modular-empty-block{grid-column:1;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:3px;padding:3px 8px;font-size:12px;text-align:center;min-height:0}.modular-drawer-block{background:#e0ead7;border:1px solid #b2c2a7;border-radius:3px}.modular-empty-block{color:#747b6b;background:#f9faf6;border:1px dashed #d1d9c8}.modular-drawer-preview small{font-size:10px;font-weight:400}
         .linked-notice{margin:0;padding:10px 20px;background:#fff3d8;color:#75551d;font-size:12px;line-height:1.45}
       </style>
       </head>
       <body>
-      <header class="editor-header"><div><h1>Kero Cabinet</h1><p>Design your cabinet. Fine-tune only what you need.</p></div><span class="version-tag">v0.26.8 &middot; mm</span></header>
+      <header class="editor-header"><div><h1>Kero Cabinet</h1><p>Design your cabinet. Fine-tune only what you need.</p></div><span class="version-tag">v0.27.0 &middot; mm</span></header>
       <p id="linked-notice" class="linked-notice" hidden></p>
+      <p id="migration-notice" class="linked-notice" hidden></p>
       <section class="section" style="margin:14px 18px"><label for="design_mode">Design mode</label><select id="design_mode" onchange="updateDesignMode()"><option value="freeform">Freeform cabinet</option><option value="modular">Modular system - 12 x 12 Gridfinity standard</option></select></section>
       <nav id="freeform-tabs" class="editor-tabs" role="tablist" aria-label="Cabinet settings">
         <button id="tab-size" type="button" role="tab" data-tab="size" aria-controls="panel-size" aria-selected="true" onclick="showTab('size')">Size &amp; fronts</button>
@@ -2113,10 +2169,10 @@ module KeroCabinet
           <div class="grid two">
             <div><label for="modular-name">Object name</label><input id="modular-name" type="text" maxlength="80"></div>
             <div><label for="modular-material">Sheet material</label><input id="modular-material" type="text" maxlength="60" list="sheet-materials"></div>
-            <div class="name-field"><label for="modular_part">Create</label><select id="modular_part" onchange="renderModular()"><option value="module">Independent module - 582 W x 552 D x 386 H</option><option value="plinth">Separate sheet toe kick - 98 H</option><option value="casters">Separate caster set - 98 mounting height</option><option value="worktop">Separate torsion box - 98 H</option></select></div>
+            <div class="name-field"><label for="modular_part">Create</label><select id="modular_part" onchange="renderModular()"><option value="module">Independent module - 582 W x 552 D x 376 H</option><option value="plinth">Separate sheet toe kick - 98 H</option><option value="casters">Separate caster set - 98 mounting height</option><option value="worktop">Separate torsion box - 98 H</option></select></div>
           </div>
-          <p class="hint">Drawer interior: 506 x 506 mm, fitting a 504 x 504 mm (12 x 12) Gridfinity grid with 1 mm edge clearance. Gridfinity profiles and printable baseplates are not generated. One 12 mm sheet thickness for the case, drawers and guides. Frameless, inset, 12 mm wood guides and nine channels at 40 mm pitch. All modules have the same channels, including empty positions. Each object is created separately at the model origin; use Move/Copy to arrange it.</p>
-          <div id="modular-layout"><h3>Drawer positions</h3><p class="hint">Shown like the cabinet: top at the top, bottom at the bottom. Each block is one drawer. Choose only the height in U (1U = 40 mm). Use the up/down arrows to change position or swap neighboring drawers. Changing height arranges drawers from the bottom in their current order. The total cannot exceed 8U. Fronts leave a 2 mm gap. Empty levels stay available for later drawers. Height estimates keep items 2 mm below the box rim; Gridfinity uses 7 mm height units, a 5 mm baseplate and a 3.8 mm stacking lip allowance. Check the actual printed bin/baseplate profile.</p>
+          <p class="hint">Drawer interior: 506 x 506 mm, fitting a 504 x 504 mm (12 x 12) Gridfinity grid with 1 mm edge clearance. Gridfinity profiles and printable baseplates are not generated. One 12 mm sheet thickness for the case, drawers and guides. Frameless, inset, 12 mm wood guides and seven channels at 50 mm pitch. All modules have the same channels, including empty positions. Each object is created separately at the model origin; use Move/Copy to arrange it.</p>
+          <div id="modular-layout"><h3>Drawer positions</h3><p class="hint">Shown like the cabinet: top at the top, bottom at the bottom. Each block is one drawer. Choose only the height in U (1U = 50 mm). Use the up/down arrows to change position or swap neighboring drawers. Changing height arranges drawers from the bottom in their current order. The total cannot exceed 8U. Fronts leave a 2 mm gap. Empty levels stay available for later drawers. Height estimates keep items 2 mm below the box rim; Gridfinity uses 7 mm height units, a 5 mm baseplate and a 3.8 mm stacking lip allowance. Check the actual printed bin/baseplate profile.</p>
             <div id="modular-preview" aria-label="Drawer layout, top to bottom"></div>
             <div id="modular-rows"></div>
             <p id="modular-capacity" class="hint" aria-live="polite"></p>
@@ -2125,8 +2181,8 @@ module KeroCabinet
           </div>
           <div id="modular-torsion-grid" class="grid two" hidden><div><label for="modular_columns">Modules side by side</label><input id="modular_columns" type="number" min="1" max="8" step="1" onchange="renderModular()"></div><div><label for="modular_rows">Modules front to back</label><input id="modular_rows" type="number" min="1" max="8" step="1" onchange="renderModular()"></div><p id="modular-torsion-size" class="hint name-field" aria-live="polite"></p></div>
           <p id="modular-part-hint" class="hint"></p>
-          <div id="modular-bench-tools" class="advanced"><h3>Quick bench assembly</h3><label for="modular-bench-base">Separate base</label><select id="modular-bench-base"><option value="plinth">98 mm sheet toe kick</option><option value="casters">98 mm caster set</option></select><button type="button" class="ghost" style="margin-top:10px" onclick="submitModularBench()">Create two-module stack</button><p class="hint">Creates a 98 mm base and two fixed 9U modules: three separate objects, 870 mm total. No worktop is added. Add and position a torsion box or another worktop separately; its thickness adds to the height.</p></div>
-          <p class="hint">Fixed module height: 386 mm (9U). Casters, toe kick and torsion box are separate 98 mm objects; position them as needed. Any additional worktop adds its own thickness. No automatic 850 mm height adjustment. Modules also work alone or in taller stacks. Wall fixings and inter-module fasteners are not generated. The caster set represents ZET 1102 MEB 075 F4 dimensions; verify actual fixings and loaded capacity. No extra mounting deck is included.</p>
+          <div id="modular-bench-tools" class="advanced"><h3>Quick bench assembly</h3><label for="modular-bench-base">Separate base</label><select id="modular-bench-base"><option value="plinth">98 mm sheet toe kick</option><option value="casters">98 mm caster set</option></select><button type="button" class="ghost" style="margin-top:10px" onclick="submitModularBench()">Create two-module stack</button><p class="hint">Creates a 98 mm base and two fixed 7U modules: three separate objects, 850 mm total. No worktop is added. Add and position a torsion box or another worktop separately; its thickness adds to the height.</p></div>
+          <p class="hint">Fixed module height: 376 mm (7U). Casters, toe kick and torsion box are separate 98 mm objects; position them as needed. Any additional worktop adds its own thickness. No automatic 850 mm height adjustment. Modules also work alone or in taller stacks. Wall fixings and inter-module fasteners are not generated. The caster set represents ZET 1102 MEB 075 F4 dimensions; verify actual fixings and loaded capacity. No extra mounting deck is included.</p>
         </section>
 <div id="panel-size" role="tabpanel" data-panel="size" aria-labelledby="tab-size"><section class="section">
           <h2>Overall size</h2>
@@ -2270,13 +2326,13 @@ module KeroCabinet
         document.getElementById('modular-bench-tools').hidden=!!initial._editing;
         let modularDrawers=JSON.parse(JSON.stringify(initial.modular_drawers||[]));
         function modularLayoutError(){
-          if(modularDrawers.length>9)return 'The module supports at most nine drawers and 9U total.';
+          if(modularDrawers.length>7)return 'The module supports at most seven drawers and 7U total.';
           const total=modularDrawers.reduce((sum,row)=>sum+Number(row.units),0);
-          if(total>9)return `This layout needs ${total}U. The module holds 9U.`;
+          if(total>7)return `This layout needs ${total}U. The module holds 7U.`;
           const used=new Set();
           for(let i=0;i<modularDrawers.length;i++){
             const row=modularDrawers[i];
-            if(!Number.isInteger(row.start)||!Number.isInteger(row.units)||row.start<1||row.units<1||row.start+row.units>10)return `Drawer ${i+1}: choose channels within 1-9.`;
+            if(!Number.isInteger(row.start)||!Number.isInteger(row.units)||row.start<1||row.units<1||row.start+row.units>8)return `Drawer ${i+1}: choose channels within 1-7.`;
             for(let j=row.start;j<row.start+row.units;j++){if(used.has(j))return `Drawer ${i+1}: occupied channels overlap another drawer.`;used.add(j);}
           }
           return '';
@@ -2288,9 +2344,9 @@ module KeroCabinet
         }
         function changeModularDrawer(i,key,value){
           const units=Number(value),row=modularDrawers[i];
-          if(!row||key!=='units'||!Number.isInteger(units)||units<1||units>9){showError('Drawer height must be a whole number from 1U to 9U.');renderModular();return;}
+          if(!row||key!=='units'||!Number.isInteger(units)||units<1||units>7){showError('Drawer height must be a whole number from 1U to 7U.');renderModular();return;}
           const total=modularUsedUnits()-row.units+units;
-          if(total>9){showError(`This change needs ${total}U. The module holds 9U; reduce another drawer first.`);renderModular();return;}
+          if(total>7){showError(`This change needs ${total}U. The module holds 7U; reduce another drawer first.`);renderModular();return;}
           row.units=units;
           repackModularDrawers();
           showError('');renderModular();
@@ -2298,7 +2354,7 @@ module KeroCabinet
         function moveModularDrawer(i,direction){
           if(modularLayoutError())return showError('Resolve the drawer heights before moving drawers.');
           const row=modularDrawers[i],next=row.start+direction;
-          if(next<1||next+row.units>10)return;
+          if(next<1||next+row.units>8)return;
           const neighbor=modularDrawers.find((other,index)=>index!==i&&(direction>0?other.start===row.start+row.units:other.start+other.units===row.start));
           if(neighbor){
             const low=Math.min(row.start,neighbor.start);
@@ -2310,33 +2366,33 @@ module KeroCabinet
         function removeModularDrawer(i){modularDrawers.splice(i,1);renderModular();}
         function addModularDrawer(){
           if(modularLayoutError())return showError('Resolve the drawer layout before adding a drawer.');
-          if(modularDrawers.length>=9)return showError('A module supports up to nine drawers.');
-          const start=Array.from({length:9},(_,i)=>i+1).find(slot=>!modularDrawers.some(row=>slot>=row.start&&slot<row.start+row.units));
+          if(modularDrawers.length>=7)return showError('A module supports up to seven drawers.');
+          const start=Array.from({length:7},(_,i)=>i+1).find(slot=>!modularDrawers.some(row=>slot>=row.start&&slot<row.start+row.units));
           if(!start)return showError('No empty channels. Remove or shorten a drawer first.');
           modularDrawers.push({start,units:1});showError('');renderModular();
         }
         function modularPreviewHtml(){
           if(modularLayoutError())return '<p class="hint">Resolve the drawer positions to show the layout.</p>';
           const blocks=[];
-          let level=9;
+          let level=7;
           while(level>=1){
             const index=modularDrawers.findIndex(row=>level>=row.start&&level<row.start+row.units);
             if(index>=0){
               const row=modularDrawers[index],top=row.start+row.units-1;
               const levels=row.units===1?`Level ${row.start}`:`Levels ${row.start}&ndash;${top}`;
-              blocks.push(`<div class="modular-drawer-block" style="grid-row:${10-top} / span ${row.units}"><strong>Drawer ${index+1} &middot; ${row.units*40-2} mm front</strong><small>${levels}</small></div>`);
+              blocks.push(`<div class="modular-drawer-block" style="grid-row:${8-top} / span ${row.units}"><strong>Drawer ${index+1} &middot; ${row.units*50-2} mm front</strong><small>${levels}</small></div>`);
               level=row.start-1;
             }else{
               const top=level;
               while(level>=1&&!modularDrawers.some(row=>level>=row.start&&level<row.start+row.units))level--;
               const count=top-level;
-              blocks.push(`<div class="modular-empty-block" style="grid-row:${10-top} / span ${count}"><strong>Empty space</strong><small>${count*40} mm / ${count} ${count===1?'level':'levels'}</small></div>`);
+              blocks.push(`<div class="modular-empty-block" style="grid-row:${8-top} / span ${count}"><strong>Empty space</strong><small>${count*50} mm / ${count} ${count===1?'level':'levels'}</small></div>`);
             }
           }
           return `<div class="hint" style="margin-bottom:5px">Top</div><div class="modular-drawer-preview">${blocks.join('')}</div><div class="hint" style="margin-top:5px">Bottom</div>`;
         }
         function modularDrawerFit(units){
-          const inside=units*40-15;
+          const inside=units*50-15;
           const item=Math.max(0,inside-2);
           const baseplate=5,lip=3.8;
           return {inside,item,gridfinity:Math.max(0,Math.floor((item-baseplate-lip)/7))};
@@ -2352,13 +2408,13 @@ module KeroCabinet
           for(const key of ['modular_columns','modular_rows'])document.getElementById(key).disabled=!['worktop','plinth'].includes(part);
           const columns=Number(document.getElementById('modular_columns').value),rows=Number(document.getElementById('modular_rows').value);
           document.getElementById('modular-torsion-size').textContent=`${columns} x ${rows} horizontal modules / ${582*columns} W x ${552*rows} D x 98 H mm. ${part==='plinth'?'One independent toe kick; place beneath the modules.':'One independent torsion box; place above the modules.'}`;
-          document.getElementById('modular-rows').innerHTML=modularDrawers.map((row,i)=>({row,i})).sort((a,b)=>b.row.start-a.row.start).map(({row,i})=>`<div class="stack-item"><div class="stack-head"><strong>Drawer ${i+1} / ${row.units*40-2} mm front</strong><div class="stack-actions"><button type="button" aria-label="Move drawer up" onclick="moveModularDrawer(${i},1)" ${row.start+row.units>=10?'disabled':''}>&uarr;</button><button type="button" aria-label="Move drawer down" onclick="moveModularDrawer(${i},-1)" ${row.start<=1?'disabled':''}>&darr;</button><button type="button" aria-label="Remove drawer" onclick="removeModularDrawer(${i})">Remove</button></div></div><div><label>Height (U)</label><select aria-label="Drawer height in U" onchange="changeModularDrawer(${i},'units',this.value)">${Array.from({length:9},(_,j)=>`<option value="${j+1}" ${row.units===j+1?'selected':''} ${modularUsedUnits()-row.units+j+1>9?'disabled':''}>${j+1}U</option>`).join('')}</select></div>${modularDrawerFitHtml(row.units)}</div>`).join('');
+          document.getElementById('modular-rows').innerHTML=modularDrawers.map((row,i)=>({row,i})).sort((a,b)=>b.row.start-a.row.start).map(({row,i})=>`<div class="stack-item"><div class="stack-head"><strong>Drawer ${i+1} / ${row.units*50-2} mm front</strong><div class="stack-actions"><button type="button" aria-label="Move drawer up" onclick="moveModularDrawer(${i},1)" ${row.start+row.units>=8?'disabled':''}>&uarr;</button><button type="button" aria-label="Move drawer down" onclick="moveModularDrawer(${i},-1)" ${row.start<=1?'disabled':''}>&darr;</button><button type="button" aria-label="Remove drawer" onclick="removeModularDrawer(${i})">Remove</button></div></div><div><label>Height (U)</label><select aria-label="Drawer height in U" onchange="changeModularDrawer(${i},'units',this.value)">${Array.from({length:7},(_,j)=>`<option value="${j+1}" ${row.units===j+1?'selected':''} ${modularUsedUnits()-row.units+j+1>7?'disabled':''}>${j+1}U</option>`).join('')}</select></div>${modularDrawerFitHtml(row.units)}</div>`).join('');
           document.getElementById('modular-preview').innerHTML=modularPreviewHtml();
           document.getElementById('modular-error').textContent=modularLayoutError();
           const used=modularUsedUnits(),error=modularLayoutError();
-          document.getElementById('modular-capacity').textContent=`${used} / 9U used / ${Math.max(0,9-used)}U available`;
-          document.getElementById('modular-add-drawer').disabled=!!error||used>=9||modularDrawers.length>=9;
-          document.getElementById('modular-part-hint').textContent=part==='module'?'External size: 582 W x 552 D x 386 H mm. No integrated base or worktop.':part==='plinth'?'98 mm high, four-sided sheet toe kick for the selected horizontal grid. Recessed front and butt-jointed supports at module boundaries, no more than 600 mm apart in either direction. Place module bottoms at Z = 98 mm.':part==='casters'?'Four 75 mm wheels with 98 mm mounting height and 65 x 65 mm plates. Attach under the module floor; place its bottom at Z = 98 mm.':'One torsion box covers the horizontal module grid above. 98 mm high with 12 mm skins/webs and 74 mm internal web height. Created at Z = 0; position it above the modules.';
+          document.getElementById('modular-capacity').textContent=`${used} / 7U used / ${Math.max(0,7-used)}U available`;
+          document.getElementById('modular-add-drawer').disabled=!!error||used>=7||modularDrawers.length>=7;
+          document.getElementById('modular-part-hint').textContent=part==='module'?'External size: 582 W x 552 D x 376 H mm. No integrated base or worktop.':part==='plinth'?'98 mm high, four-sided sheet toe kick for the selected horizontal grid. Recessed front and butt-jointed supports at module boundaries, no more than 600 mm apart in either direction. Place module bottoms at Z = 98 mm.':part==='casters'?'Four 75 mm wheels with 98 mm mounting height and 65 x 65 mm plates. Attach under the module floor; place its bottom at Z = 98 mm.':'One torsion box covers the horizontal module grid above. 98 mm high with 12 mm skins/webs and 74 mm internal web height. Created at Z = 0; position it above the modules.';
           if(document.getElementById('design_mode').value==='modular')updateSummary();
         }
         function updateDesignMode(){
@@ -2369,6 +2425,8 @@ module KeroCabinet
           else showTab('size');
           showError('');updateSummary();
         }
+        document.getElementById('migration-notice').hidden=!initial._migration_notice;
+        document.getElementById('migration-notice').textContent=initial._migration_notice||'';
         const linkedCount=initial._linked_count||0;
         document.getElementById('linked-notice').hidden=linkedCount<1;
         document.getElementById('linked-notice').textContent=`Linked cabinet: Apply to model updates all ${linkedCount} linked copies. Positions stay separate. Reopen other editors after applying to avoid stale settings.`;
@@ -2560,7 +2618,7 @@ module KeroCabinet
         function updateSummary(){
           if(document.getElementById('design_mode').value==='modular'){
             const part=document.getElementById('modular_part').value;
-            document.getElementById('editor-summary').textContent=`Modular / ${['worktop','plinth'].includes(part)?582*Number(document.getElementById('modular_columns').value):582} W x ${['worktop','plinth'].includes(part)?552*Number(document.getElementById('modular_rows').value):552} D x ${part==='module'?386:98} H mm / ${part==='module'?modularDrawers.length+' drawers / 40 mm pitch':part}`;
+            document.getElementById('editor-summary').textContent=`Modular / ${['worktop','plinth'].includes(part)?582*Number(document.getElementById('modular_columns').value):582} W x ${['worktop','plinth'].includes(part)?552*Number(document.getElementById('modular_rows').value):552} D x ${part==='module'?376:98} H mm / ${part==='module'?modularDrawers.length+' drawers / 50 mm pitch':part}`;
             return;
           }
           const value=id=>document.getElementById(id).value;
@@ -2639,7 +2697,7 @@ module KeroCabinet
           window.sketchup.submit(JSON.stringify(c));
         }
         document.addEventListener('change',()=>{updateWoodFit();organizerFits={};organizerRevision++;renderBays();});
-        if(modularLayoutError()&&modularDrawers.length<=9&&modularDrawers.every(row=>Number.isInteger(row.units)&&row.units>=1&&row.units<=9)&&modularUsedUnits()<=9)repackModularDrawers();
+        if(modularLayoutError()&&modularDrawers.length<=7&&modularDrawers.every(row=>Number.isInteger(row.units)&&row.units>=1&&row.units<=7)&&modularUsedUnits()<=7)repackModularDrawers();
         updateAccess();updateFrame();updateConstruction();updateDrawerHardware();updateWorktop();updateToeKick();renderBays();updateSummary();updateDesignMode();
       </script>
       </body>

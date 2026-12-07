@@ -158,17 +158,17 @@ const freeformDraft=JSON.stringify(context.collectConfig().bays);
 elements.design_mode.value='modular';context.updateDesignMode();
 assert(!elements['modular-editor'].hidden);assert(elements['freeform-tabs'].hidden);
 for(const key of ['size','layout','build','base','worktop'])assert(elements['panel-'+key].hidden);
-assert(elements['editor-summary'].textContent.includes('582 W x 552 D x 386 H'));
-assert(elements['modular-preview'].innerHTML.includes('Levels 7&ndash;8'));
+assert(elements['editor-summary'].textContent.includes('582 W x 552 D x 376 H'));
+assert(elements['modular-preview'].innerHTML.includes('Level 7'));
 assert.equal((elements['modular-preview'].innerHTML.match(/class="modular-drawer-block"/g)||[]).length,4);
-assert(elements['modular-preview'].innerHTML.includes('78 mm front'));
+assert(elements['modular-preview'].innerHTML.includes('98 mm front'));
 assert(!elements['modular-preview'].innerHTML.includes('2U'));
 assert(elements['modular-preview'].innerHTML.indexOf('Drawer 4')<elements['modular-preview'].innerHTML.indexOf('Drawer 1'));
 context.submitConfig();assert.equal(submitted.design_mode,'modular');assert.equal(submitted.modular_drawers.length,4);
-assert.equal(elements['modular-capacity'].textContent,'8 / 9U used / 1U available');
-assert(!elements['modular-add-drawer'].disabled);
+assert.equal(elements['modular-capacity'].textContent,'7 / 7U used / 0U available');
+assert(elements['modular-add-drawer'].disabled);
 const fullBefore=JSON.stringify(context.collectConfig().modular_drawers);
-context.changeModularDrawer(0,'units','4');assert(elements.error.textContent.includes('10U'));
+context.changeModularDrawer(0,'units','4');assert(elements.error.textContent.includes('9U'));
 assert.equal(JSON.stringify(context.collectConfig().modular_drawers),fullBefore);
 assert(elements['modular-rows'].innerHTML.includes('disabled>4U</option>'));
 context.changeModularDrawer(0,'units','1');context.moveModularDrawer(0,1);
@@ -200,27 +200,27 @@ assert(!elements['modular-editor'].hidden);assert(elements['modular-bench-tools'
 reopened.submitConfig();assert.equal(submitted.name,'Saved module');assert.deepStrictEqual(submitted.modular_drawers,[{start:3,units:4}]);
 console.log('Modular profile, mode switching, saved layouts, occupied channels, moves and separate bench assembly passed.');
 
-// User regression: 4U + 2U + 1U + 1U fits without stale start positions.
+// User regression adapted to 7U: 3U + 2U + 1U + 1U fits without stale starts.
 elements.modular_part.value='module';reopened.renderModular();
-reopened.changeModularDrawer(0,'units',4);
+reopened.changeModularDrawer(0,'units',3);
 reopened.addModularDrawer();reopened.addModularDrawer();reopened.addModularDrawer();
 reopened.changeModularDrawer(1,'units',2);
 const packed=reopened.collectConfig().modular_drawers;
-assert.equal(packed.reduce((sum,row)=>sum+row.units,0),8);
+assert.equal(packed.reduce((sum,row)=>sum+row.units,0),7);
 const occupied=packed.flatMap(row=>Array.from({length:row.units},(_,j)=>row.start+j));
-assert.equal(new Set(occupied).size,8);
+assert.equal(new Set(occupied).size,7);
 assert.equal(reopened.modularLayoutError(),'');
-assert(!elements['modular-add-drawer'].disabled);
-reopened.addModularDrawer();assert.equal(reopened.modularUsedUnits(),9);assert(elements['modular-add-drawer'].disabled);
+assert(elements['modular-add-drawer'].disabled);
+reopened.addModularDrawer();assert.equal(reopened.modularUsedUnits(),7);
 for(const bad of [0,10,1.5,'bad']){const before=JSON.stringify(reopened.collectConfig().modular_drawers);reopened.changeModularDrawer(0,'units',bad);assert.equal(JSON.stringify(reopened.collectConfig().modular_drawers),before);}
-console.log('8U capacity, rejected edits, resize reflow and 4+2+1+1 layout regression passed.');
+console.log('7U capacity, rejected edits and 3+2+1+1 layout regression passed.');
 
 // Recover the previously reported overlapping starts when heights total exactly 8U.
-const overlapping=Object.assign({},initial,{design_mode:'modular',modular_part:'module',modular_drawers:[{start:1,units:4},{start:3,units:2},{start:5,units:1},{start:7,units:1}]});
+const overlapping=Object.assign({},initial,{design_mode:'modular',modular_part:'module',modular_drawers:[{start:1,units:3},{start:3,units:2},{start:5,units:1},{start:7,units:1}]});
 const repaired=vm.createContext({document,window:{sketchup:{submit(raw){submitted=JSON.parse(raw);}}},console});
 vm.runInContext(script.replace(JSON.stringify(initial),JSON.stringify(overlapping)),repaired);
 assert.equal(repaired.modularLayoutError(),'');
-assert.deepStrictEqual(JSON.parse(JSON.stringify(repaired.collectConfig().modular_drawers)),[{start:1,units:4},{start:5,units:2},{start:7,units:1},{start:8,units:1}]);
+assert.deepStrictEqual(JSON.parse(JSON.stringify(repaired.collectConfig().modular_drawers)),[{start:1,units:3},{start:4,units:2},{start:6,units:1},{start:7,units:1}]);
 assert.equal((elements['modular-preview'].innerHTML.match(/class="modular-drawer-block"/g)||[]).length,4);
 repaired.submitConfig();assert.equal(submitted.modular_drawers.length,4);
 console.log('Older overlapping starts recover on opening without changing drawer heights or order.');
@@ -234,7 +234,7 @@ repaired.submitConfig();assert.equal(submitted.modular_columns,2);assert.equal(s
 elements.modular_rows.value='1.5';submitted=null;repaired.submitConfig();assert.equal(submitted,null);
 elements.modular_rows.value='3';elements.modular_part.value='module';repaired.renderModular();
 assert(elements['modular-torsion-grid'].hidden);assert(elements.modular_columns.disabled);
-assert(elements['editor-summary'].textContent.includes('582 W x 552 D x 386 H'));
+assert(elements['editor-summary'].textContent.includes('582 W x 552 D x 376 H'));
 console.log('Horizontal torsion grid dimensions, validation, saved fields and fixed module size passed.');
 
 // Toe kicks share the horizontal grid controls and dimension validation.
@@ -246,29 +246,29 @@ repaired.submitConfig();assert.equal(submitted.modular_part,'plinth');assert.equ
 elements.modular_rows.value='0';submitted=null;repaired.submitConfig();assert.equal(submitted,null);
 console.log('Toe kick grid sizing, shared controls and invalid counts passed.');
 
-// A single 9U drawer and nine 1U drawers both fit; a tenth step is rejected.
-const nineInitial=Object.assign({},initial,{design_mode:'modular',modular_part:'module',modular_drawers:[{start:1,units:9}]});
+// A single 7U drawer and seven 1U drawers both fit; an eighth step is rejected.
+const nineInitial=Object.assign({},initial,{design_mode:'modular',modular_part:'module',modular_drawers:[{start:1,units:7}]});
 const nine=vm.createContext({document,window:{sketchup:{submit(raw){submitted=JSON.parse(raw);}}},console});
 vm.runInContext(script.replace(JSON.stringify(initial),JSON.stringify(nineInitial)),nine);
-assert.equal(nine.modularLayoutError(),'');assert.equal(nine.modularUsedUnits(),9);
-assert.equal(elements['modular-capacity'].textContent,'9 / 9U used / 0U available');
-assert(elements['modular-preview'].innerHTML.includes('358 mm front'));
+assert.equal(nine.modularLayoutError(),'');assert.equal(nine.modularUsedUnits(),7);
+assert.equal(elements['modular-capacity'].textContent,'7 / 7U used / 0U available');
+assert(elements['modular-preview'].innerHTML.includes('348 mm front'));
 assert(elements['modular-add-drawer'].disabled);
-nine.changeModularDrawer(0,'units',10);assert.equal(nine.collectConfig().modular_drawers[0].units,9);
-nine.changeModularDrawer(0,'units',1);for(let i=0;i<8;i++)nine.addModularDrawer();
-assert.equal(nine.collectConfig().modular_drawers.length,9);assert.equal(nine.modularLayoutError(),'');
-nine.addModularDrawer();assert.equal(nine.collectConfig().modular_drawers.length,9);
-console.log('9U capacity, full-height drawer, nine 1U drawers and tenth-step rejection passed.');
+nine.changeModularDrawer(0,'units',10);assert.equal(nine.collectConfig().modular_drawers[0].units,7);
+nine.changeModularDrawer(0,'units',1);for(let i=0;i<6;i++)nine.addModularDrawer();
+assert.equal(nine.collectConfig().modular_drawers.length,7);assert.equal(nine.modularLayoutError(),'');
+nine.addModularDrawer();assert.equal(nine.collectConfig().modular_drawers.length,7);
+console.log('7U capacity, full-height drawer, seven 1U drawers and overflow rejection passed.');
 
 // Height guidance matches the existing Ruby Gridfinity fit planner.
-const fitOutput=execFileSync('ruby',['-e',"require File.expand_path('./test/geometry_test.rb'); puts JSON.generate((1..9).map { |u| h=u*40-15; plan=KeroCabinet.organizer_plan(KeroCabinet.organizer_defaults.merge('type'=>'gridfinity'),506,506,h); {inside:h,item:h-2,gridfinity:plan['max_height_units']} })"],{cwd:root,encoding:'utf8'});
+const fitOutput=execFileSync('ruby',['-e',"require File.expand_path('./test/geometry_test.rb'); puts JSON.generate((1..7).map { |u| h=u*50-15; plan=KeroCabinet.organizer_plan(KeroCabinet.organizer_defaults.merge('type'=>'gridfinity'),506,506,h); {inside:h,item:h-2,gridfinity:plan['max_height_units']} })"],{cwd:root,encoding:'utf8'});
 const fitExpected=JSON.parse(fitOutput.trim().split('\n').pop());
-for(let u=1;u<=9;u++)assert.deepStrictEqual(JSON.parse(JSON.stringify(nine.modularDrawerFit(u))),fitExpected[u-1]);
-assert.deepStrictEqual(JSON.parse(JSON.stringify(nine.modularDrawerFit(1))),{inside:25,item:23,gridfinity:2});
-assert.deepStrictEqual(JSON.parse(JSON.stringify(nine.modularDrawerFit(2))),{inside:65,item:63,gridfinity:7});
-assert(elements['modular-rows'].innerHTML.includes('Max item height below rim: <strong>23 mm</strong>'));
-assert(elements['modular-rows'].innerHTML.includes('Gridfinity: up to <strong>2U</strong>'));
-nine.removeModularDrawer(8);nine.changeModularDrawer(0,'units',2);
-assert(elements['modular-rows'].innerHTML.includes('Max item height below rim: <strong>63 mm</strong>'));
-assert(elements['modular-rows'].innerHTML.includes('Gridfinity: up to <strong>7U</strong>'));
+for(let u=1;u<=7;u++)assert.deepStrictEqual(JSON.parse(JSON.stringify(nine.modularDrawerFit(u))),fitExpected[u-1]);
+assert.deepStrictEqual(JSON.parse(JSON.stringify(nine.modularDrawerFit(1))),{inside:35,item:33,gridfinity:3});
+assert.deepStrictEqual(JSON.parse(JSON.stringify(nine.modularDrawerFit(2))),{inside:85,item:83,gridfinity:10});
+assert(elements['modular-rows'].innerHTML.includes('Max item height below rim: <strong>33 mm</strong>'));
+assert(elements['modular-rows'].innerHTML.includes('Gridfinity: up to <strong>3U</strong>'));
+nine.removeModularDrawer(6);nine.changeModularDrawer(0,'units',2);
+assert(elements['modular-rows'].innerHTML.includes('Max item height below rim: <strong>83 mm</strong>'));
+assert(elements['modular-rows'].innerHTML.includes('Gridfinity: up to <strong>10U</strong>'));
 console.log('Per-drawer item heights, Gridfinity height units, live updates and Ruby planner agreement passed.');

@@ -3,7 +3,7 @@
 ![Kero Cabinet: parametric cabinet design, cut lists, sheet layouts and material costs](docs/assets/kero-cabinet-banner.svg)
 
 [![CI](https://github.com/keremdemirer/kero-cabinet/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/keremdemirer/kero-cabinet/actions/workflows/ci.yml)
-![Version](https://img.shields.io/badge/version-0.26.8-355e49)
+![Version](https://img.shields.io/badge/version-0.27.0-355e49)
 ![Platform](https://img.shields.io/badge/platform-SketchUp_Desktop-526879)
 
 **Build configurable cabinets in SketchUp, generate cut lists, plan sheet layouts and estimate sheet material costs.**
@@ -26,7 +26,7 @@ All design dimensions use millimetres. Overall height includes the selected base
 ## Install in SketchUp
 
 1. Open [GitHub Actions](https://github.com/keremdemirer/kero-cabinet/actions/workflows/ci.yml) and select a successful run for **main**. A GitHub sign-in is required to download workflow artifacts.
-2. Under **Artifacts**, download **kero-cabinet-rbz** and extract the ZIP to get `Kero_Cabinet_v0.26.8.rbz`. Artifact downloads may expire; if none is available, [build the RBZ from source](docs/DEVELOPMENT.md). GitHub's **Download ZIP** contains source, not an installable extension.
+2. Under **Artifacts**, download **kero-cabinet-rbz** and extract the ZIP to get `Kero_Cabinet_v0.27.0.rbz`. Artifact downloads may expire; if none is available, [build the RBZ from source](docs/DEVELOPMENT.md). GitHub's **Download ZIP** contains source, not an installable extension.
 3. In SketchUp Desktop, choose **Extensions > Extension Manager > Install Extension** and select the RBZ. Restart SketchUp after the first installation.
 4. Open **Extensions > Kero Cabinet > Create new cabinet...**.
 
@@ -45,10 +45,10 @@ Use **Create linked copy** when multiple cabinets should share the same settings
 
 Choose **Design mode > Modular system - 12 x 12 Gridfinity standard** in a new cabinet panel. Freeform cabinets keep all existing dimensions, layouts and hardware options.
 
-- Independent **582 W x 552 D x 386 H mm** cases, made entirely from 12 mm sheet stock including the wood guides, with frameless inset fronts.
+- Independent **582 W x 552 D x 376 H mm** cases, made entirely from 12 mm sheet stock including the wood guides, with frameless inset fronts.
 - **506 x 506 mm** clear drawer interiors: a 504 x 504 mm Gridfinity grid fits with 1 mm clearance on each edge.
-- Nine identical wood-runner channels at **40 mm pitch**, including empty positions. Choose each drawer's starting channel and height in 1-9 steps; overlapping occupied channels are rejected.
-- Separate **98 mm** sheet toe kick, caster set or torsion box. Place these objects where needed. **Create two-module stack** places a base and two cases at 870 mm total, without a worktop. Any separately added worktop increases the overall height; case heights stay fixed.
+- Seven identical wood-runner channels at **50 mm pitch**, including empty positions. Choose each drawer's starting channel and height in 1-7 steps; overlapping occupied channels are rejected.
+- Separate **98 mm** sheet toe kick, caster set or torsion box. Place these objects where needed. **Create two-module stack** places a base and two cases at 850 mm total, without a worktop. Any separately added worktop increases the overall height; case heights stay fixed.
 
 A module has no built-in upper/lower role; move/copy cases to arrange them. Matching drawer heights keep the same cut sizes at every valid channel. Gridfinity printable profiles/baseplates, wall hangers, stacking fasteners and drawer stops are not generated. [Modular setup and dimensions](docs/USER_GUIDE.md#modular-system).
 
@@ -93,7 +93,7 @@ for defaults, mounting assumptions and partial-extension limits.
 
 ## Compatibility and project status
 
-**Early development, currently v0.26.8.** The project is used with SketchUp Desktop 2025. Other SketchUp versions are not confirmed. It requires the desktop Ruby extension environment; SketchUp for Web cannot run this RBZ.
+**Early development, currently v0.27.0.** The project is used with SketchUp Desktop 2025. Other SketchUp versions are not confirmed. It requires the desktop Ruby extension environment; SketchUp for Web cannot run this RBZ.
 
 Automated checks cover geometry, editor behavior, updates and reports using mock SketchUp APIs. They are not a complete native SketchUp integration suite. Third-party **CutList v4.1.12** measurement/classification has separate mock-based checks; **OpenCutList** compatibility has not been validated.
 

@@ -61,6 +61,56 @@ class MigrationTest < Minitest::Test
     assert_equal 3,objects.map(&:definition).uniq.length
     assert_equal %w[casters module module],objects.map { |p| JSON.parse(KeroCabinet.cabinet_config_raw(p))['modular_part'] }
   end
+  def legacy_modular_fixture
+    raw=KeroCabinet.clone_defaults.merge('design_mode'=>'modular','modular_part'=>'module',
+      'height'=>386,'modular_profile'=>'gridfinity12x12-582x552-all12mm-40pitch-9u-v3',
+      'modular_drawers'=>[{'start'=>8,'units'=>2},{'start'=>1,'units'=>2},{'start'=>3,'units'=>3},{'start'=>6,'units'=>2}])
+    item=KeroCabinet.build_cabinet(KeroCabinet.validate_config(raw),nil)
+    item.definition.set_attribute(KeroCabinet::DICT,'config',JSON.generate(raw))
+    item.set_attribute(KeroCabinet::DICT,'config',JSON.generate(raw))
+    item.definition.set_attribute(KeroCabinet::DICT,'interior_open_fronts',JSON.generate(['Modular drawer front 1','Modular drawer front 2']))
+    item
+  end
+  def test_legacy_modular_migration_drops_out_of_range_drawers_and_remaps_open_state
+    first=legacy_modular_fixture
+    linked=KeroCabinet.create_linked_copy(first)
+    ordinary=legacy_modular_fixture
+    targets=[first,linked,ordinary]
+    before=targets.map { |p| [KeroCabinet.cabinet_config_raw(p),p.transformation.to_a] }
+    plan=KeroCabinet.prepare_migration(@model)
+    assert_equal 3,plan[:removed_drawers]
+    assert_equal 2,plan[:jobs].length
+    assert_equal before,targets.map { |p| [KeroCabinet.cabinet_config_raw(p),p.transformation.to_a] }
+    KeroCabinet.migrate_all(@model,plan)
+    targets.each_with_index do |item,index|
+      c=JSON.parse(KeroCabinet.cabinet_config_raw(item))
+      assert_equal 376,c['height']
+      assert_equal [{'start'=>1,'units'=>2},{'start'=>3,'units'=>3},{'start'=>6,'units'=>2}],c['modular_drawers']
+      assert_equal before[index][1],item.transformation.to_a
+      assert_equal ['Modular drawer front 1'],KeroCabinet.interior_hidden_fronts(item.definition)
+      parts=item.definition.entities.instances
+      assert_equal 3,parts.count { |p| p.name.match?(/Modular drawer front/) }
+      assert_equal 14,parts.count { |p| p.name.include?('fixed wood guide') }
+    end
+    assert_same first.definition,linked.definition
+    refute_same first.definition,ordinary.definition
+    again=KeroCabinet.prepare_migration(@model)
+    assert_equal 0,again[:removed_drawers]
+    configs=targets.map { |p| KeroCabinet.cabinet_config_raw(p) }
+    KeroCabinet.migrate_all(@model,again)
+    assert_equal configs,targets.map { |p| KeroCabinet.cabinet_config_raw(p) }
+  end
+  def test_corrupt_legacy_layout_is_not_silently_deleted
+    item=legacy_modular_fixture
+    raw=JSON.parse(KeroCabinet.cabinet_config_raw(item))
+    raw['modular_drawers'][1]['start']=8
+    item.definition.set_attribute(KeroCabinet::DICT,'config',JSON.generate(raw))
+    item.set_attribute(KeroCabinet::DICT,'config',JSON.generate(raw))
+    before=pose(item)
+    error=assert_raises(ArgumentError) { KeroCabinet.prepare_migration(@model) }
+    assert_includes error.message,'overlapping'
+    assert_equal before,pose(item)
+  end
   def test_all_cabinets_keep_transforms_open_pose_selection_and_linked_family
     first=cabinet
     linked=KeroCabinet.create_linked_copy(first)

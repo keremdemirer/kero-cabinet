@@ -4,7 +4,7 @@
 
 **A parametric cabinet builder for SketchUp.** Enter dimensions and a bay layout to create an editable cabinet component.
 
-Version: **v0.26.8 (early development)**. The original project reports use in SketchUp 2025. Automated tests use a mock SketchUp API; they are not runtime integration tests.
+Version: **v0.27.0 (early development)**. The original project reports use in SketchUp 2025. Automated tests use a mock SketchUp API; they are not runtime integration tests.
 
 ## Features
 
@@ -26,7 +26,7 @@ For external output, the project targets **CutList v4.1.12** for the current wor
 
 1. Download the RBZ from the `kero-cabinet-rbz` artifact of a successful GitHub Actions run, or build it locally.
 2. In SketchUp, open **Extensions > Extension Manager > Install Extension**.
-3. Select `Kero_Cabinet_v0.26.8.rbz` and restart SketchUp.
+3. Select `Kero_Cabinet_v0.27.0.rbz` and restart SketchUp.
 4. Choose **Extensions > Kero Cabinet > Create new cabinet...**.
 
 To edit a cabinet, select its component and choose **Kero Cabinet | Edit parameters** from the context menu, or **Edit selected cabinet...** from the extension menu.
@@ -39,7 +39,7 @@ The current modular compatibility profile uses only 12 mm sheet stock, including
 
 | Property | Value |
 | --- | --- |
-| External case width / depth / height | 582 / 552 / 386 mm |
+| External case width / depth / height | 582 / 552 / 376 mm |
 | Case sides, top, bottom, back | 12 mm |
 | Case joints | Full-footprint top and bottom, sides and back between them |
 | Drawer front, sides, back and bottom | 12 mm |
@@ -47,24 +47,24 @@ The current modular compatibility profile uses only 12 mm sheet stock, including
 | Clear drawer width / depth | 506 / 506 mm |
 | Gridfinity nominal footprint | 12 x 12 cells, 504 x 504 mm |
 | Footprint edge clearance | 1 mm on every side |
-| Fixed vertical guide stock | 12 mm; every strip 518 x 26 mm |
-| Channel pitch / count / opening | 40 mm / 9 / 14 mm |
+| Fixed vertical guide stock | 12 mm; every strip 518 x 36 mm |
+| Channel pitch / count / opening | 50 mm / 7 / 14 mm |
 | Box-to-guide clearance | 2 mm per side |
 | Projecting bottom edge clearance / bearing | 2 mm / 10 mm per side |
 | Separate base height | 98 mm |
 | Separate torsion box height | 98 mm |
 
-**9U migration:** Existing 8U modular cases become 386 mm tall when regenerated or explicitly migrated. Existing drawer units and start channels are preserved; the ninth channel is initially empty. Placement transforms do not move automatically, so raise the upper module/top by 40 mm per regenerated case beneath it. New two-module stacks place the upper module at Z = 484 mm and finish at 870 mm over a 98 mm base.
+**7U / 50 mm migration:** Earlier modular profiles used 40 mm drawer steps and up to 8U or 9U. Regenerating an old module, opening its parameter editor and applying, or running the explicit migration command adopts the new 50 mm / 7U standard. Remaining drawers keep their U counts and starting channel numbers; their physical height and spacing change to the new pitch. Entire drawers extending above channel 7 are removed automatically, including a drawer taller than 7U. Drawers are not shortened or repacked during migration. The editor explains removed draft drawers; model-wide migration reports the number to remove before its existing confirmation and reports the result afterward. Linked families are rebuilt once and removal totals include each placed family instance. Corrupt or overlapping old metadata still fails preflight rather than being silently repaired. Removed drawers' open states are discarded; surviving drawers keep their own open/closed state even after their assembly names are renumbered. Placement transforms remain fixed, and the whole model migration is one undo operation. An old 386 mm 9U case becomes 376 mm; an older 346 mm case becomes 376 mm. Reposition stacked objects as needed. Updating plugin files alone does not change geometry.
 
-**Drawer positions:** The preview shows each drawer once as a proportional block, with its front height in millimetres. Empty space is shown separately; the diagram reads top to bottom like the cabinet. Channel 1 is the lowest channel. Choose a height of 1-9 U for each drawer (1U = 40 mm); the starting position is managed by the up/down buttons. The panel shows used/available U, disables heights exceeding the 9U total and disables Add drawer when full. Height changes reflow drawers from the bottom in their current order, so 4U + 2U + 1U + 1U fits without stale overlaps. Invalid edits retain the previous valid layout. A 2-step drawer occupies its starting channel and the next channel; occupied ranges cannot overlap or extend above channel 9. All nine physical channels are present even in an empty case. Use the up/down buttons to move a drawer one channel into empty space or swap it with its adjacent neighbor, including neighbors of different heights. Drawer cards read top to bottom like the preview. Remove a drawer row to leave empty space. Matching drawers have identical cut sizes in all matching module cases; their physical positions may differ.
+**Drawer positions:** The preview shows each drawer once as a proportional block, with its front height in millimetres. Empty space is shown separately; the diagram reads top to bottom like the cabinet. Channel 1 is the lowest channel. Choose a height of 1-7 U for each drawer (1U = 50 mm); the starting position is managed by the up/down buttons. The panel shows used/available U, disables heights exceeding the 7U total and disables Add drawer when full. Height changes reflow drawers from the bottom in their current order, so 3U + 2U + 1U + 1U fits without stale overlaps. Invalid edits retain the previous valid layout. A 2-step drawer occupies its starting channel and the next channel; occupied ranges cannot overlap or extend above channel 7. All seven physical channels are present even in an empty case. Use the up/down buttons to move a drawer one channel into empty space or swap it with its adjacent neighbor, including neighbors of different heights. Drawer cards read top to bottom like the preview. Remove a drawer row to leave empty space. Matching drawers have identical cut sizes in all matching module cases; their physical positions may differ.
 
-All 18 modular guide strips use the same 518 x 26 x 12 mm blank. The uppermost guides stop 2 mm below the top panel; the channel grid and drawer clearances are unchanged. Regenerate existing modules to update their guide blanks. The lowest channel rests on the structural floor. Other channels are formed between fixed vertical guide segments. Channel bottoms are 12 + 40 x (channel - 1) mm above the case bottom. Visible fronts start 1 mm above their drawer bottom, are 40 x steps - 2 mm high, and use 2 mm gaps between adjacent drawers. Drawer walls provide 40 x steps - 15 mm of clear internal height above the bottom. Each drawer card shows inside height (40 x drawer U - 15 mm), maximum item height kept 2 mm below the rim, and maximum Gridfinity height units with a 5 mm baseplate and 3.8 mm stacking lip allowance. These are conservative below-rim capacities, not permission to project items into the gap above the drawer walls. For example, a 2U drawer has 65 mm inside height, a 63 mm item limit and room for a 7U Gridfinity bin under these assumptions. Printed profiles vary. The 40 mm cabinet step is not a Gridfinity height unit; check bin, baseplate and top clearance against the chosen drawer height. Gridfinity profiles, printable baseplates and bins are not generated by Modular v1.
+All 14 modular guide strips use the same 518 x 36 x 12 mm blank. The uppermost guides stop 2 mm below the top panel; the channel grid and drawer clearances are unchanged. Regenerate existing modules to update their guide blanks. The lowest channel rests on the structural floor. Other channels are formed between fixed vertical guide segments. Channel bottoms are 12 + 50 x (channel - 1) mm above the case bottom. Visible fronts start 1 mm above their drawer bottom, are 50 x steps - 2 mm high, and use 2 mm gaps between adjacent drawers. Drawer walls provide 50 x steps - 15 mm of clear internal height above the bottom. Each drawer card shows inside height (50 x drawer U - 15 mm), maximum item height kept 2 mm below the rim, and maximum Gridfinity height units with a 5 mm baseplate and 3.8 mm stacking lip allowance. These are conservative below-rim capacities, not permission to project items into the gap above the drawer walls. For example, a 2U drawer has 85 mm inside height, an 83 mm item limit and room for a 10U Gridfinity bin under these assumptions. Printed profiles vary. The 50 mm cabinet step is not a Gridfinity height unit; check bin, baseplate and top clearance against the chosen drawer height. Gridfinity profiles, printable baseplates and bins are not generated by Modular v1.
 
 **Separate objects:** Choose Module, Toe kick, Casters or Torsion box in **Create** and use **Apply to model**. Each is created independently at the active model context origin. Move/copy modules side by side, stack them or plan a single wall-mounted case. There is no upper/lower module type. Sheet parts participate in native cut lists, sheet layouts and saved-price calculations; caster hardware is excluded. Sticker-friendly Part names use labels such as 1U Drawer Side, 2U Drawer Back and 2U Drawer Front. Common bottoms use Drawer Bottom, fixed guide strips use Drawer Guide, and identical case pieces use Case Side or Case Top/Bottom. Quantities and blank-size grouping remain unchanged. HTML, print and CSV share these labels; existing module reports derive U from saved layout data without regenerating geometry.
 
 **Torsion/toe kick footprint:** Select Torsion box or Toe kick, then set Modules side by side and Modules front to back (whole numbers 1-8). These are horizontal counts, not stack height. A 2 x 3 grid creates one 1164 x 1656 x 98 mm object at the origin; place a torsion box above the modules or a toe kick beneath them. Toe kicks include a recessed front and a butt-jointed support grid at module boundaries, with maximum 600 mm support spacing in both directions. Cases stay fixed. Large skins remain single rectangular blanks; sheet reports mark them unfitted if the chosen stock cannot hold them.
 
-**Quick bench assembly:** In a new object panel, choose a sheet toe kick or caster set under **Quick bench assembly**, then click **Create two-module stack**. It creates three independently editable root components in one undo operation: base at Z = 0, module at Z = 98, and module at Z = 484. The overall top is Z = 870 mm. No worktop or torsion box is added automatically. Place a separate torsion box wherever needed, including on top; it is not restricted to use as a base. A separately added worktop adds its actual thickness to the total height. Module heights stay fixed at 386 mm; there is no automatic 850 mm adjustment. The two modules initially use the displayed drawer layout but are independent. Use linked copies when shared edits are wanted.
+**Quick bench assembly:** In a new object panel, choose a sheet toe kick or caster set under **Quick bench assembly**, then click **Create two-module stack**. It creates three independently editable root components in one undo operation: base at Z = 0, module at Z = 98, and module at Z = 474. The overall top is Z = 850 mm. No worktop or torsion box is added automatically. Place a separate torsion box wherever needed, including on top; it is not restricted to use as a base. A separately added worktop adds its actual thickness to the total height. Module heights stay fixed at 376 mm; there is no automatic 850 mm adjustment. The two modules initially use the displayed drawer layout but are independent. Use linked copies when shared edits are wanted.
 
 The 98 mm caster set uses a representative envelope for ZET 1102 MEB 075 F4: 75 mm wheel diameter, 25 mm wheel width and 65 x 65 mm mounting plate. It adds no mounting deck; the module floor meets the plate at Z = 98 mm. The sheet toe kick uses four butt-jointed panels and a recessed front; it has the same height. The separate 98 mm torsion box uses 12 mm skins and webs with a 74 mm internal web height. Older 60 mm torsion objects adopt 98 mm only when regenerated or explicitly migrated; check their placement. These objects do not include physical fasteners, mounting holes, reinforcement design, wall hangers, stacking connectors or anti-tip/drawer retainers. Actual caster mountings, loads and wall/stack fixings require project-specific detailing. Automated geometry checks do not establish a structural load rating.
 
@@ -72,7 +72,7 @@ Existing modular objects change to the all-12-mm profile only when regenerated o
 
 ## Updates from GitHub
 
-Install v0.26.8 once using the RBZ. Future releases can be installed from
+Install v0.27.0 once using the RBZ. Future releases can be installed from
 **Extensions > Kero Cabinet > Check for updates...**, without downloading or
 installing another RBZ manually. The plugin reloads automatically after an update. Apply or cancel any open cabinet
 editor changes before starting: editors close during reload. The model is not
